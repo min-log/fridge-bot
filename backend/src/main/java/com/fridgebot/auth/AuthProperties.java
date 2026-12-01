@@ -24,7 +24,7 @@ public record AuthProperties(
 			throw new IllegalStateException("APP_FRONTEND_URL 환경변수가 필요합니다.");
 		}
 		accessTokenTtl = accessTokenTtl == null ? Duration.ofMinutes(30) : accessTokenTtl;
-		refreshTokenTtl = refreshTokenTtl == null ? Duration.ofDays(14) : refreshTokenTtl;
+		refreshTokenTtl = refreshTokenTtl == null ? Duration.ofDays(30) : refreshTokenTtl;
 		loginCodeTtl = loginCodeTtl == null ? Duration.ofSeconds(60) : loginCodeTtl;
 	}
 
