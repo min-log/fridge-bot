@@ -1,0 +1,335 @@
+import { useState, type CSSProperties, type ReactNode } from 'react'
+import { Link } from 'react-router'
+import { entries, locationLabels } from '../api/labels'
+import { useItems, useMe } from '../api/queries'
+import type { InventoryItem, StorageLocation } from '../api/types'
+import { ErrorText } from '../components/ui'
+import ItemRow from './ItemRow'
+import { itemLook } from './itemLook'
+import SettingsSheet from './SettingsSheet'
+import Sheet, { ComingSoon } from './Sheet'
+import Tofu, { TofuFace } from './Tofu'
+import { tofuBubble, URGENT_DAYS, type DoorPhase } from './tofuLines'
+import { useFridgeDoor } from './useFridgeDoor'
+
+type Panel = 'add' | 'saved' | 'shop' | 'settings' | 'recommend' | 'chat' | null
+
+// 하단 버튼 영역 높이와 바닥 높이. 냉장고·두부·목록 위치를 모두 여기에 맞춘다
+const BAR = '92px'
+const FLOOR = `calc(${BAR} + 40px)`
+const LIST_HEIGHT = '52dvh'
+
+export default function FridgePage() {
+  const me = useMe()
+  const items = useItems()
+  const door = useFridgeDoor()
+  const [panel, setPanel] = useState<Panel>(null)
+  const [tab, setTab] = useState<StorageLocation>('FRIDGE')
+  const all = items.data ?? []
+  const urgentCount = all.filter((i) => i.daysLeft <= URGENT_DAYS).length
+  const close = () => setPanel(null)
+
+  return (
+    <div className="relative mx-auto h-dvh max-w-lg overflow-hidden bg-[#f3f3f1]">
+      <div className="absolute inset-x-0 bottom-0 bg-[#e9e9e6] shadow-[0_-1px_0_#dcdcd8]" style={{ height: FLOOR }} />
+
+      <Fridge items={all.filter((i) => i.location === 'FRIDGE')} open={door.phase === 'opening' || door.phase === 'open'} onOpen={door.open} />
+
+      <header className="absolute inset-x-0 top-0 z-10 grid grid-cols-[1fr_auto] items-center gap-x-3 px-5 pt-[max(24px,env(safe-area-inset-top))]">
+        <h1 className="text-[22px] font-extrabold tracking-tight">냉큼 먹자</h1>
+        <p className="col-span-2 row-start-2 mt-1.5 truncate text-[13px] text-[#6b6b66]">
+          {me.data?.household?.name} · 재료 {all.length}개
+          {urgentCount > 0 && <span className="font-bold text-[#d93a3f]"> · 임박 {urgentCount}개</span>}
+        </p>
+        <nav className="flex gap-1.5" aria-label="바로가기">
+          <IconButton label="재료 넣기" onClick={() => setPanel('add')} icon={<ReceiptIcon />} />
+          <IconButton label="찜한 레시피" onClick={() => setPanel('saved')} icon={<HeartIcon />} />
+          <IconButton label="장보기 목록" onClick={() => setPanel('shop')} icon={<CartIcon />} />
+          <IconButton label="설정" onClick={() => setPanel('settings')} icon={<GearIcon />} />
+        </nav>
+      </header>
+
+      <TofuWithBubble items={all} phase={door.phase} onTap={door.isOpen ? undefined : door.open} />
+
+      {door.isOpen && (
+        <section
+          aria-label="냉장고 목록"
+          className="sheet-enter-late absolute inset-x-0 bottom-0 z-10 flex flex-col rounded-t-3xl bg-white shadow-[0_-1px_0_#e6e6e3,0_-20px_40px_-20px_rgba(0,0,0,0.2)]"
+          style={{ height: LIST_HEIGHT }}
+        >
+          <div className="mx-auto mt-2.5 h-1 w-9 rounded-full bg-[#dcdcd8]" />
+          <div className="flex gap-[18px] border-b border-[#eeeeeb] px-[22px] pt-3.5" role="tablist" aria-label="보관 위치">
+            {entries(locationLabels).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={tab === value}
+                onClick={() => setTab(value)}
+                className={`pb-2.5 text-[15px] font-bold ${tab === value ? 'text-[#111111] shadow-[inset_0_-2px_0_#111111]' : 'text-[#a3a39e]'}`}
+              >
+                {label} {all.filter((i) => i.location === value).length}
+              </button>
+            ))}
+            <span className="ml-auto self-center pb-2.5 text-xs text-[#8a8a85]">임박순</span>
+          </div>
+          <div className="flex-1 overflow-y-auto px-[22px]" style={{ paddingBottom: BAR }}>
+            {items.isPending && <p className="py-6 text-sm text-[#8a8a85]">불러오는 중…</p>}
+            <div className="pt-3">
+              <ErrorText error={items.error} />
+            </div>
+            {items.data?.length === 0 && (
+              <div className="py-8 text-center">
+                <p className="text-[#6b6b66]">보관 중인 재료가 없어요.</p>
+                <Link to="/items/new" className="mt-2 inline-block font-semibold underline">
+                  재료 등록하기
+                </Link>
+              </div>
+            )}
+            {/* 서버가 유통기한이 가까운 순서로 준다 */}
+            {all
+              .filter((i) => i.location === tab)
+              .map((item) => (
+                <ItemRow key={item.id} item={item} />
+              ))}
+          </div>
+        </section>
+      )}
+
+      <div className="absolute inset-x-4 z-20 flex gap-2.5" style={{ bottom: 'calc(18px + env(safe-area-inset-bottom))' }}>
+        <button
+          type="button"
+          onClick={door.isOpen ? door.close : door.open}
+          className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-white text-[15px] font-bold ring-1 ring-[#dcdcd8]"
+        >
+          <FridgeIcon />
+          {door.isOpen ? '냉장고 닫기' : '냉장고 열기'}
+        </button>
+        {door.isOpen ? (
+          <button
+            type="button"
+            onClick={() => setPanel('chat')}
+            className="flex h-14 flex-[1.25] items-center justify-center gap-2 rounded-2xl bg-[#111111] text-[15px] font-bold text-white"
+          >
+            <ChatIcon />
+            오늘 뭐 해먹지?
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setPanel('recommend')}
+            className="flex h-14 flex-[1.25] items-center justify-center gap-2 rounded-2xl bg-[#111111] text-[15px] font-bold text-white"
+          >
+            <SparkleIcon />
+            메뉴 추천 받기
+          </button>
+        )}
+      </div>
+
+      {panel === 'add' && (
+        <Sheet title="재료 넣기" onClose={close}>
+          <div className="space-y-2.5">
+            <div className="flex items-center gap-3.5 rounded-2xl bg-[#f4f4f2] p-3.5 text-[#8a8a85]">
+              <span className="flex size-11 items-center justify-center rounded-xl bg-white">
+                <ReceiptIcon />
+              </span>
+              <span>
+                <span className="block font-bold">영수증 찍기</span>
+                <span className="block text-xs">준비 중이에요. 사진 한 장으로 여러 개를 넣게 돼요</span>
+              </span>
+            </div>
+            <Link to="/items/new" className="flex items-center gap-3.5 rounded-2xl bg-[#f4f4f2] p-3.5">
+              <span className="flex size-11 items-center justify-center rounded-xl bg-[#111111] text-white">
+                <PencilIcon />
+              </span>
+              <span>
+                <span className="block font-bold">직접 입력</span>
+                <span className="block text-xs text-[#6b6b66]">이름과 양만 적으면 돼요</span>
+              </span>
+            </Link>
+          </div>
+        </Sheet>
+      )}
+      {panel === 'saved' && (
+        <Sheet title="찜한 레시피" onClose={close}>
+          <ComingSoon lines={['마음에 드는 레시피를 찜해 두고 모아 봐요', '지금 냉장고로 만들 수 있는 것부터 보여 줘요']} />
+        </Sheet>
+      )}
+      {panel === 'shop' && (
+        <Sheet title="장보기 목록" onClose={close}>
+          <ComingSoon lines={['레시피에 모자란 재료를 담아요', '체크하면 냉장고에 바로 들어가요']} />
+        </Sheet>
+      )}
+      {panel === 'recommend' && (
+        <Sheet title="메뉴 추천 받기" subtitle="저녁 · 파티 · 간단한 메뉴 · 안주" onClose={close}>
+          <ComingSoon lines={['상황을 고르면 메뉴를 추천해요', '냉장고 재료를 많이 쓰는 메뉴부터 보여 줘요']} />
+        </Sheet>
+      )}
+      {panel === 'chat' && (
+        <Sheet title="오늘 뭐 해먹지?" subtitle={`냉장고 재료 ${all.length}개를 보고 골라 줘요`} icon={<TofuFace />} onClose={close}>
+          <ComingSoon lines={['두부에게 편하게 물어보면 메뉴를 골라 줘요', '예: "두부로 10분 안에 되는 거"']} />
+        </Sheet>
+      )}
+      {panel === 'settings' && <SettingsSheet onClose={close} />}
+    </div>
+  )
+}
+
+/** 뒤에 서 있는 냉장고. 문을 누르면 두부가 걸어가 연다 */
+function Fridge({ items, open, onOpen }: { items: InventoryItem[]; open: boolean; onOpen: () => void }) {
+  const shelves = [items.slice(0, 3), items.slice(3, 6), items.slice(6, 9)]
+  return (
+    <div
+      className="absolute aspect-[196/452] [perspective:1200px]"
+      style={{ left: '41%', bottom: FLOOR, height: 'min(452px, calc(100dvh - 300px))' }}
+      aria-hidden="true"
+    >
+      <div className="absolute -bottom-2.5 left-1.5 -right-8 h-[22px] rounded-[50%] bg-black/15 blur-md" />
+      <div className="absolute -right-3 top-1.5 bottom-1.5 w-3.5 rounded-r-[10px] bg-gradient-to-b from-[#d9d9d5] to-[#bfbfba]" />
+      <div className="fridge-panel absolute inset-0 rounded-[18px] shadow-[inset_0_0_0_1px_rgba(0,0,0,0.05)]" />
+      <div className="fridge-grille absolute inset-x-2.5 bottom-0 h-4 rounded-b-xl" />
+
+      <div className="fridge-panel absolute inset-x-0 top-0 h-[27%] rounded-t-[18px] rounded-b-[4px] shadow-[inset_0_-1px_0_#d6d6d2,0_2px_0_#e2e2df]">
+        <span className="fridge-handle absolute left-3.5 top-[25%] h-1/2 w-[5px] rounded" />
+        <span className="fridge-gloss absolute left-10 right-5 top-3.5 h-[25%] rounded-[10px]" />
+      </div>
+
+      <div
+        className={`absolute inset-x-0 top-[28.3%] bottom-4 flex flex-col justify-between rounded-b-xl rounded-t px-3.5 pb-3 pt-5 transition-colors duration-500 ${
+          open ? 'bg-gradient-to-b from-[#fffdf6] to-[#f1f6f8]' : 'bg-[#e2e2df]'
+        }`}
+        style={{ boxShadow: `inset 0 0 0 6px #ececea, inset 0 40px 60px ${open ? 'rgba(255,240,200,0.85)' : 'transparent'}` }}
+      >
+        {shelves.map((row, i) => (
+          <div key={i} className="flex min-h-[26%] items-end justify-around overflow-hidden border-b-[3px] border-[#a0bec8]/50">
+            {row.map((item) => {
+              const look = itemLook(item.category)
+              return (
+                <span
+                  key={item.id}
+                  style={{ width: look.w, height: look.h, borderRadius: look.radius, background: look.color }}
+                  className="shadow-[inset_-4px_0_6px_rgba(0,0,0,0.08)]"
+                />
+              )
+            })}
+          </div>
+        ))}
+      </div>
+
+      <button
+        type="button"
+        tabIndex={-1}
+        onClick={onOpen}
+        disabled={open}
+        className="fridge-panel fridge-door absolute inset-x-0 top-[28.3%] bottom-4 rounded-b-xl rounded-t shadow-[inset_0_1px_0_#ffffff,inset_0_0_0_1px_rgba(0,0,0,0.05),-5px_0_0_-2px_#dcdcd8]"
+        style={{ transform: open ? 'rotateY(100deg)' : 'rotateY(0deg)', pointerEvents: open ? 'none' : 'auto' }}
+      >
+        <span className="fridge-handle absolute left-3.5 top-6 h-[45%] w-[5px] rounded" />
+        <span className="fridge-gloss absolute left-10 right-5 top-4 h-[20%] rounded-xl" />
+      </button>
+    </div>
+  )
+}
+
+function TofuWithBubble({ items, phase, onTap }: { items: InventoryItem[]; phase: DoorPhase; onTap?: () => void }) {
+  const bubble = tofuBubble(items, phase)
+  const position: CSSProperties =
+    phase === 'open'
+      ? { left: 12, bottom: `calc(${LIST_HEIGHT} - 6px)` }
+      : phase === 'closed'
+        ? { left: 4, bottom: `calc(${FLOOR} - 6px)` }
+        : { left: 'calc(41% - 110px)', bottom: `calc(${FLOOR} - 6px)` }
+
+  return (
+    <div
+      className="absolute z-[15] h-[180px] w-[140px]"
+      style={{ ...position, transition: 'left 0.9s linear, bottom 0.45s cubic-bezier(0.3,1.3,0.5,1)' }}
+    >
+      <div
+        className="absolute bottom-[calc(100%+10px)] left-1.5 w-max max-w-[230px] rounded-[14px] bg-[#111111] px-3.5 py-2.5 text-[13px] font-semibold leading-normal text-white"
+        role="status"
+      >
+        {bubble.kind === 'urgent' ? (
+          <>
+            <span className="block text-xs font-medium text-[#a3a39e]">곧 먹어야 해요</span>
+            <span className="mt-1 flex flex-wrap gap-x-2.5 gap-y-1">
+              {bubble.items.map((i) => (
+                <span key={i.id} className="whitespace-nowrap">
+                  <span>{i.name}</span> <span className={i.danger ? 'text-[#ff7a7e]' : 'text-[#ffc46b]'}>{i.badge}</span>
+                </span>
+              ))}
+            </span>
+          </>
+        ) : (
+          <span>{bubble.text}</span>
+        )}
+        <span className="absolute -bottom-[5px] left-[30px] size-2.5 rotate-45 bg-[#111111]" />
+      </div>
+      <button type="button" tabIndex={-1} aria-hidden="true" onClick={onTap} className="absolute inset-0 cursor-pointer">
+        <Tofu phase={phase} />
+      </button>
+    </div>
+  )
+}
+
+function IconButton({ label, icon, onClick }: { label: string; icon: ReactNode; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className="flex size-10 items-center justify-center rounded-[14px] bg-white ring-1 ring-[#dcdcd8]"
+    >
+      {icon}
+    </button>
+  )
+}
+
+const svg = { width: 21, height: 21, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
+
+const ReceiptIcon = () => (
+  <svg {...svg}>
+    <path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z" />
+    <path d="M9 8h6M9 12h6M9 16h3" />
+  </svg>
+)
+const HeartIcon = () => (
+  <svg {...svg}>
+    <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />
+  </svg>
+)
+const CartIcon = () => (
+  <svg {...svg}>
+    <path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6" />
+    <circle cx="10" cy="20" r="1.3" />
+    <circle cx="17" cy="20" r="1.3" />
+  </svg>
+)
+const GearIcon = () => (
+  <svg {...svg}>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+  </svg>
+)
+const FridgeIcon = () => (
+  <svg {...svg} width={20} height={20}>
+    <rect x="5" y="2.5" width="14" height="19" rx="2.5" />
+    <path d="M5 9.5h14M8.5 5.5v2M8.5 12.5v4" />
+  </svg>
+)
+const SparkleIcon = () => (
+  <svg {...svg} width={20} height={20} strokeWidth={2}>
+    <path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" />
+    <path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" />
+  </svg>
+)
+const ChatIcon = () => (
+  <svg {...svg} width={20} height={20} strokeWidth={2}>
+    <path d="M4 5h16v11H9l-5 4z" />
+  </svg>
+)
+const PencilIcon = () => (
+  <svg {...svg} width={22} height={22}>
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+  </svg>
+)

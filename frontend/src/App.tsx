@@ -2,8 +2,8 @@ import { Navigate, Route, Routes } from 'react-router'
 import { useAuth } from './auth/useAuth'
 import Layout from './components/Layout'
 import { FullScreenMessage } from './components/ui'
-import HouseholdPage from './pages/HouseholdPage'
-import InventoryPage from './pages/InventoryPage'
+import FridgePage from './home/FridgePage'
+import JoinPage from './pages/JoinPage'
 import LoginPage from './pages/LoginPage'
 import NewItemPage from './pages/NewItemPage'
 import OAuthCallbackPage from './pages/OAuthCallbackPage'
@@ -13,10 +13,10 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/oauth/callback" element={<OAuthCallbackPage />} />
+      <Route path="/join" element={<JoinPage />} />
       <Route element={<RequireAuth />}>
-        <Route index element={<InventoryPage />} />
+        <Route index element={<FridgePage />} />
         <Route path="items/new" element={<NewItemPage />} />
-        <Route path="household" element={<HouseholdPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

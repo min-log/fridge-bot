@@ -5,6 +5,7 @@ import { useCreateItem } from '../api/queries'
 import type { ItemCategory, QuantityUnit, StorageLocation } from '../api/types'
 import { Button, ErrorText, Field } from '../components/ui'
 import { inputClass } from '../components/styles'
+import { SubPage } from '../components/Layout'
 
 export default function NewItemPage() {
   const navigate = useNavigate()
@@ -33,8 +34,8 @@ export default function NewItemPage() {
   }
 
   return (
+    <SubPage title="재료 등록">
     <form onSubmit={onSubmit} className="space-y-4">
-      <h2 className="text-lg font-semibold">재료 등록</h2>
       <Field label="이름">
         <input className={inputClass} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required autoFocus />
       </Field>
@@ -77,7 +78,7 @@ export default function NewItemPage() {
             <label
               key={v}
               className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-lg text-sm ring-1 ${
-                location === v ? 'bg-teal-700 text-white ring-teal-700' : 'bg-white ring-slate-300'
+                location === v ? 'bg-[#111111] text-white ring-[#111111]' : 'bg-white ring-[#dcdcd8]'
               }`}
             >
               <input type="radio" name="location" value={v} checked={location === v} onChange={() => setLocation(v)} className="sr-only" />
@@ -94,5 +95,6 @@ export default function NewItemPage() {
         등록
       </Button>
     </form>
+    </SubPage>
   )
 }

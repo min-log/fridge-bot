@@ -1,4 +1,5 @@
 import { Navigate, useSearchParams } from 'react-router'
+import { getPendingInvite } from '../auth/pendingInvite'
 import { useAuth } from '../auth/useAuth'
 
 export default function LoginPage() {
@@ -12,6 +13,11 @@ export default function LoginPage() {
         <h1 className="text-2xl font-bold">냉큼 먹자</h1>
         <p className="mt-2 text-sm text-slate-600">유통기한 지나기 전에 먹자</p>
       </div>
+      {getPendingInvite() && (
+        <p className="rounded-xl bg-white px-3 py-2 text-center text-sm text-[#6b6b66] ring-1 ring-[#dcdcd8]">
+          초대받은 냉장고에 들어가려면 먼저 로그인해 주세요.
+        </p>
+      )}
       {params.get('error') && (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-center text-sm text-red-700">
           로그인하지 못했어요. 다시 시도해 주세요.

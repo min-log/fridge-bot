@@ -7,13 +7,13 @@ export function Button({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' }) {
   const styles = {
-    primary: 'bg-teal-700 text-white hover:bg-teal-800 disabled:bg-teal-700/50',
-    secondary: 'bg-white text-slate-700 ring-1 ring-slate-300 hover:bg-slate-100',
+    primary: 'bg-[#111111] text-white hover:bg-black disabled:bg-[#111111]/40',
+    secondary: 'bg-white text-[#111111] ring-1 ring-[#dcdcd8] hover:bg-[#f4f4f2]',
     danger: 'bg-white text-red-700 ring-1 ring-red-300 hover:bg-red-50',
   }[variant]
   return (
     <button
-      className={`min-h-11 shrink-0 whitespace-nowrap rounded-lg px-4 text-sm font-medium transition disabled:cursor-not-allowed ${styles} ${className}`}
+      className={`min-h-11 shrink-0 whitespace-nowrap rounded-xl px-4 text-sm font-semibold transition disabled:cursor-not-allowed ${styles} ${className}`}
       {...props}
     />
   )

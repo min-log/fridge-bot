@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from 'react-router'
+import { Link, Outlet } from 'react-router'
+import type { ReactNode } from 'react'
 import { useMe } from '../api/queries'
 import HouseholdSetup from './HouseholdSetup'
 import { ErrorText, FullScreenMessage } from './ui'
@@ -17,30 +18,22 @@ export default function Layout() {
   // 가구가 없으면 다른 화면 대신 가구 만들기·참여부터 (재고는 가구 단위, ADR 0006)
   if (!me.data.household) return <HouseholdSetup nickname={me.data.nickname} />
 
-  const tab = ({ isActive }: { isActive: boolean }) =>
-    `flex-1 py-3 text-center text-sm font-medium ${isActive ? 'text-teal-700' : 'text-slate-500'}`
+  return <Outlet />
+}
 
+/** 냉장고 화면에서 들어가는 하위 화면: 뒤로 가기와 제목 */
+export function SubPage({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="mx-auto flex min-h-dvh max-w-lg flex-col">
-      <header className="sticky top-0 z-10 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur">
-        <h1 className="text-lg font-semibold">{me.data.household.name}</h1>
+    <div className="mx-auto min-h-dvh max-w-lg px-4 pb-10">
+      <header className="flex items-center gap-2 py-4">
+        <Link to="/" aria-label="냉장고로 돌아가기" className="flex size-10 items-center justify-center rounded-xl bg-white ring-1 ring-[#dcdcd8]">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6" />
+          </svg>
+        </Link>
+        <h1 className="text-lg font-bold">{title}</h1>
       </header>
-      <main className="flex-1 px-4 pb-24 pt-4">
-        <Outlet />
-      </main>
-      <nav className="fixed inset-x-0 bottom-0 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto flex max-w-lg">
-          <NavLink to="/" end className={tab}>
-            재고
-          </NavLink>
-          <NavLink to="/items/new" className={tab}>
-            등록
-          </NavLink>
-          <NavLink to="/household" className={tab}>
-            가구
-          </NavLink>
-        </div>
-      </nav>
+      {children}
     </div>
   )
 }
