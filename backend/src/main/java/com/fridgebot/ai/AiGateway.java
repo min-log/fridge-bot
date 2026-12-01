@@ -1,0 +1,165 @@
+package com.fridgebot.ai;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+
+import com.anthropic.errors.AnthropicIoException;
+import com.anthropic.errors.AnthropicRetryableException;
+import com.anthropic.errors.AnthropicServiceException;
+import com.fridgebot.common.ApiException;
+import com.fridgebot.common.TimeConfig;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Component;
+
+/**
+ * 모든 AI 호출이 거치는 곳 (설계 6.1).
+ * 하루 호출 제한 → 월 비용 상한 → 호출(타임아웃·429·5xx만 재시도) → 토큰·비용·지연 기록 순서로 처리한다.
+ * 기능별 폴백은 {@link AiCallException}을 받은 쪽이 정한다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class AiGateway {
+
+	private static final String DAILY_PREFIX = "ai:daily:";
+
+	private final ChatModel chatModel;
+
+	private final AiUsageLogRepository usageLogRepository;
+
+	private final StringRedisTemplate redis;
+
+	private final AiProperties properties;
+
+	private final Clock clock;
+
+	/**
+	 * 사용자의 오늘 호출 횟수를 하나 올린다. 제한을 넘으면 429.
+	 * 요청을 받는 시점(업로드·다시 시도)에 불러 사용자에게 바로 알린다. Redis INCR라 동시에 눌러도 정확히 센다.
+	 */
+	public void acquireDailyQuota(AiFeature feature, Long userId) {
+		LocalDate today = TimeConfig.today(clock);
+		String key = DAILY_PREFIX + feature + ":" + userId + ":" + today;
+		Long count = redis.opsForValue().increment(key);
+		if (count != null && count == 1) {
+			redis.expire(key, Duration.ofDays(2));
+		}
+		if (count != null && count > feature.dailyLimitPerUser()) {
+			redis.opsForValue().decrement(key);
+			throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_DAILY_LIMIT",
+					"오늘 사용할 수 있는 횟수를 다 썼어요. 내일 다시 시도해 주세요.");
+		}
+	}
+
+	public ChatResponse call(AiRequest request) {
+		checkMonthlyBudget();
+		long started = System.nanoTime();
+		List<Duration> backoff = properties.retryBackoff();
+		AiCallException failure = null;
+		for (int attempt = 0; attempt <= backoff.size(); attempt++) {
+			if (attempt > 0) {
+				sleep(backoff.get(attempt - 1));
+			}
+			try {
+				return succeeded(request, chatModel.call(request.prompt()), started);
+			}
+			catch (AiCallException ex) {
+				throw ex;
+			}
+			catch (RuntimeException ex) {
+				failure = classify(ex);
+				log.warn("AI 호출 실패 feature={} attempt={} code={}: {}", request.feature(), attempt + 1,
+						failure.getCode(), ex.toString());
+				if (!retryable(failure.getCode())) {
+					break;
+				}
+			}
+		}
+		record(request, 0, 0, started, failure.getCode());
+		throw failure;
+	}
+
+	private ChatResponse succeeded(AiRequest request, ChatResponse response, long started) {
+		Usage usage = response.getMetadata().getUsage();
+		int input = usage.getPromptTokens() == null ? 0 : usage.getPromptTokens();
+		int output = usage.getCompletionTokens() == null ? 0 : usage.getCompletionTokens();
+		String finishReason = response.getResult() == null ? null
+				: response.getResult().getMetadata().getFinishReason();
+		// 안전 분류기가 거절하면 content를 믿을 수 없다. 토큰은 쓰였으니 기록한다
+		if ("refusal".equalsIgnoreCase(finishReason)) {
+			record(request, input, output, started, "AI_REFUSED");
+			throw new AiCallException("AI_REFUSED", "모델이 응답을 거절함", null);
+		}
+		record(request, input, output, started, null);
+		return response;
+	}
+
+	private void checkMonthlyBudget() {
+		Instant monthStart = TimeConfig.today(clock).withDayOfMonth(1).atStartOfDay(TimeConfig.APP_ZONE).toInstant();
+		BigDecimal spent = usageLogRepository.sumCostSince(monthStart);
+		if (spent.compareTo(properties.monthlyBudgetUsd()) >= 0) {
+			log.warn("이번 달 AI 비용 상한에 도달해 호출하지 않음: spent={} budget={}", spent, properties.monthlyBudgetUsd());
+			throw new AiCallException("BUDGET_EXCEEDED", "이번 달 AI 비용 상한에 도달함", null);
+		}
+	}
+
+	private void record(AiRequest request, int input, int output, long started, String errorCode) {
+		long latencyMs = Duration.ofNanos(System.nanoTime() - started).toMillis();
+		usageLogRepository.save(new AiUsageLog(request, request.model(), input, output, latencyMs, errorCode,
+				clock.instant()));
+	}
+
+	static AiCallException classify(RuntimeException ex) {
+		if (ex instanceof AnthropicServiceException service) {
+			int status = service.statusCode();
+			if (status == 429) {
+				return new AiCallException("AI_RATE_LIMITED", "호출 한도 초과", ex);
+			}
+			if (status == 408) {
+				return new AiCallException("AI_TIMEOUT", "응답 시간 초과", ex);
+			}
+			if (status >= 500) {
+				return new AiCallException("AI_SERVER_ERROR", "AI 서버 오류 " + status, ex);
+			}
+			if (status == 401 || status == 403) {
+				return new AiCallException("AI_AUTH_FAILED", "API 키 오류", ex);
+			}
+			return new AiCallException("AI_REJECTED", "요청 오류 " + status, ex);
+		}
+		if (ex instanceof AnthropicIoException || ex instanceof AnthropicRetryableException) {
+			return new AiCallException("AI_TIMEOUT", "연결 실패 또는 시간 초과", ex);
+		}
+		return new AiCallException("AI_ERROR", "알 수 없는 오류", ex);
+	}
+
+	private static boolean retryable(String code) {
+		return switch (code) {
+			case "AI_RATE_LIMITED", "AI_TIMEOUT", "AI_SERVER_ERROR" -> true;
+			default -> false;
+		};
+	}
+
+	private static void sleep(Duration duration) {
+		if (duration.isZero()) {
+			return;
+		}
+		try {
+			Thread.sleep(duration);
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new AiCallException("AI_ERROR", "재시도 대기 중 중단됨", ex);
+		}
+	}
+
+}

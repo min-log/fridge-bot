@@ -20,6 +20,19 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  servlet:
+    multipart:
+      # 영수증 이미지는 10MB까지. 서비스에서도 같은 상한을 검사해 고정 코드로 돌려줌
+      max-file-size: 10MB
+      max-request-size: 11MB
+  ai:
+    model:
+      chat: anthropic
+    anthropic:
+      api-key: ${ANTHROPIC_API_KEY}
+      timeout: 60s
+      # 재시도는 AiGateway가 맡는다. SDK 재시도까지 켜면 시도 횟수가 곱해짐 (ADR 0016)
+      max-retries: 0
   security:
     oauth2:
       client:
@@ -51,6 +64,14 @@ app:
     access-token-ttl: 30m
     refresh-token-ttl: 30d
     login-code-ttl: 60s
+  ai:
+    receipt-model: ${AI_RECEIPT_MODEL}
+    monthly-budget-usd: ${AI_MONTHLY_BUDGET_USD}
+    # 타임아웃·429·5xx일 때 다시 부르기 전 기다리는 시간 (최대 2회)
+    retry-backoff: 1s, 3s
+  receipt:
+    upload-dir: ${RECEIPT_UPLOAD_DIR}
+    image-retention: 90d
 
 server:
   shutdown: graceful

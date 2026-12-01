@@ -1,0 +1,95 @@
+package com.fridgebot.receipt;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.List;
+
+import com.fridgebot.auth.CurrentUserId;
+import com.fridgebot.inventory.ItemCategory;
+import com.fridgebot.inventory.QuantityUnit;
+import com.fridgebot.receipt.ReceiptService.ReceiptEdit;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+@RestController
+@RequestMapping("/api/receipts")
+@RequiredArgsConstructor
+public class ReceiptController {
+
+	private final ReceiptService receiptService;
+
+	/** 202: 인식은 비동기. 화면은 GET /api/receipts/{id}로 상태를 확인한다 */
+	@PostMapping(consumes = "multipart/form-data")
+	public ResponseEntity<ReceiptView.Accepted> upload(@CurrentUserId Long userId,
+			@RequestPart("image") MultipartFile image) {
+		return ResponseEntity.accepted().body(receiptService.upload(userId, image));
+	}
+
+	@GetMapping
+	public List<ReceiptView.Summary> list(@CurrentUserId Long userId,
+			@RequestParam(required = false) YearMonth month) {
+		return receiptService.list(userId, month);
+	}
+
+	@GetMapping("/{id}")
+	public ReceiptView get(@CurrentUserId Long userId, @PathVariable Long id) {
+		return receiptService.get(userId, id);
+	}
+
+	/** 인식 결과를 통째로 바꾼다 (가게·날짜·합계·품목). 확정 전까지만 */
+	@PutMapping("/{id}/items")
+	public ReceiptView edit(@CurrentUserId Long userId, @PathVariable Long id,
+			@Valid @RequestBody EditReceiptRequest request) {
+		return receiptService.edit(userId, id, request.toEdit());
+	}
+
+	@PostMapping("/{id}/retry")
+	public ResponseEntity<ReceiptView.Accepted> retry(@CurrentUserId Long userId, @PathVariable Long id) {
+		return ResponseEntity.accepted().body(receiptService.retry(userId, id));
+	}
+
+	public record EditReceiptRequest(@NotNull Long version, @Size(max = 100) String storeName, LocalDate purchasedOn,
+			@DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal totalAmount,
+			@NotEmpty @Size(max = 200) List<@Valid @NotNull ItemRequest> items) {
+
+		ReceiptEdit toEdit() {
+			List<ReceiptLine> lines = items.stream()
+				.map(item -> new ReceiptLine(
+						item.rawName() == null || item.rawName().isBlank() ? item.name().strip()
+								: item.rawName().strip(),
+						item.name().strip(), item.category(), item.quantity(), item.unit(), item.unitPrice(),
+						item.amount(), item.excluded()))
+				.toList();
+			return new ReceiptEdit(version, storeName, purchasedOn, totalAmount, lines);
+		}
+
+	}
+
+	public record ItemRequest(@Size(max = 100) String rawName, @NotBlank @Size(max = 100) String name,
+			@NotNull ItemCategory category,
+			@NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 8, fraction = 2) BigDecimal quantity,
+			@NotNull QuantityUnit unit,
+			@DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2) BigDecimal unitPrice,
+			@NotNull @DecimalMin(value = "0", inclusive = false) @Digits(integer = 10, fraction = 2) BigDecimal amount,
+			boolean excluded) {
+	}
+
+}
