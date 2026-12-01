@@ -23,6 +23,12 @@ public class ApiException extends ErrorResponseException {
 		return code;
 	}
 
+	/** 응답 본문에 값을 더 싣는다. 예: 버전 충돌 시 최신 상태 */
+	public ApiException with(String name, Object value) {
+		getBody().setProperty(name, value);
+		return this;
+	}
+
 	private static ProblemDetail problem(HttpStatus status, String code, String detail) {
 		ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
 		problem.setType(URI.create("urn:fridge-bot:error:" + code.toLowerCase().replace('_', '-')));
