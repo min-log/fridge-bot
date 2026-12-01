@@ -9,31 +9,37 @@
 | [결정 기록(ADR)](docs/adr/README.md) | 구현하면서 정한 결정, AI 제안과 다르게 판단한 것 |
 | [AI 활용 방식](docs/ai/작업방식.md) · [검증 기록](docs/ai/검증기록.md) | 역할 나누기, 지시 형식, AI 결과에서 잡아낸 오류 |
 | [측정 결과](docs/결과.md) | 테스트·커버리지, 정확도·비용·응답 시간 |
-- 진행 상황: 2주차 (로그인 · 가구)
+- 진행 상황: 4주차 (프론트 뼈대: PWA, 로그인, 가구, 재고 화면)
 
 ## 구조
 
 ```
 backend/    Spring Boot 4.1 (Java 25, Gradle)
-frontend/   React 19 + Vite PWA (4주차에 추가)
+frontend/   React 19 + Vite PWA (TypeScript, TanStack Query, Tailwind)
 docs/       기획, 설계, 결정 기록(adr/), AI 활용(ai/), 측정 결과
 ```
 
 ## 로컬 실행
 
-필요한 것: JDK 25, Docker
+필요한 것: JDK 25, Docker, Node 24 (`frontend/.nvmrc`)
 
 ```bash
-cd backend
-./gradlew test          # Testcontainers로 pgvector·Redis를 띄워 테스트
+cd backend && ./gradlew check     # Testcontainers로 pgvector·Redis를 띄워 테스트 + 커버리지
+cd frontend && npm ci && npm test # 화면 테스트 (Vitest, MSW)
 ```
 
-앱 실행: `.env.example`을 `.env`로 복사해 JWT·소셜 로그인 값을 채운 뒤, 같은 컨테이너로 실행한다 (별도 DB 설치 없음).
+앱 실행:
+
+1. `.env.example`을 `.env`로 복사해 JWT·소셜 로그인 값을 채운다. DB·Redis 줄은 주석으로 둔다 (Testcontainers가 채움).
+2. 구글·카카오 개발자 콘솔에 로그인 콜백 주소를 등록한다: `http://localhost:5173/login/oauth2/code/google`, `http://localhost:5173/login/oauth2/code/kakao`
+3. 백엔드와 프론트를 각각 실행하고 `http://localhost:5173`을 연다. 프론트 개발 서버가 `/api`, `/oauth2`, `/login/oauth2`를 백엔드(8080)로 넘긴다 ([ADR 0014](docs/adr/0014-프론트는-같은-출처로-토큰은-메모리에.md)).
 
 ```bash
-cd backend
-set -a; source ../.env; set +a
-./gradlew bootTestRun
+cd backend && set -a && source ../.env && set +a && ./gradlew bootTestRun
+```
+
+```bash
+cd frontend && npm run dev
 ```
 
 실제 LLM API를 부르는 테스트(`@Tag("llm")`)는 CI에서 제외하고 `./gradlew llmTest`로 직접 실행한다.

@@ -10,7 +10,7 @@ AI(Claude Code)와 함께 개발할 때 매번 먼저 읽히는 작업 규칙이
 
 ## 프로젝트 구조
 - `backend/`: Spring Boot 4.1 (Java 25, Gradle). 패키지는 기능 단위 (`auth`, `user`, `household`, `common`, ...)
-- `frontend/`: React 19 + Vite PWA (4주차에 추가)
+- `frontend/`: React 19 + Vite PWA, TypeScript, TanStack Query, Tailwind. Node 24 (`.nvmrc`)
 - `docs/`: 공개 문서. `docs/private/`는 커밋하지 않는다
 
 ## 명령
@@ -18,6 +18,9 @@ AI(Claude Code)와 함께 개발할 때 매번 먼저 읽히는 작업 규칙이
 cd backend
 ./gradlew check        # 테스트 + JaCoCo (Docker 필요: Testcontainers)
 ./gradlew llmTest      # 실제 LLM API 테스트, 수동 실행만
+
+cd frontend
+npm run lint && npm test && npm run build   # oxlint, Vitest(MSW), 타입 검사 + 빌드
 ```
 
 ## 코드 규칙
@@ -27,6 +30,8 @@ cd backend
 - 가구 범위 데이터는 요청에서 household_id를 받지 않는다 (ADR 0006)
 - 스키마 변경은 Flyway 새 버전 파일로만 한다. 이미 적용된 마이그레이션은 고치지 않는다
 - 통합 테스트는 `IntegrationTestSupport`를 상속하고 테스트마다 새 사용자를 만든다
+- 프론트 API 타입(`frontend/src/api/types.ts`)은 백엔드 응답 레코드와 맞춘다. 액세스 토큰은 메모리에만 둔다 (ADR 0014)
+- 프론트 화면 테스트는 MSW로 API를 흉내 내고, 실제 앱과 같게 StrictMode로 렌더링한다
 
 ## 비밀값
 - `application.yml`에 키·접속 정보의 기본값을 쓰지 않는다 (ADR 0001)
