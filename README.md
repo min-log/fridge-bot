@@ -32,6 +32,7 @@ cd frontend && npm ci && npm test # 화면 테스트 (Vitest, MSW)
 
 1. `.env.example`을 `.env`로 복사해 JWT·소셜 로그인 값을 채운다. DB·Redis 줄은 주석으로 둔다 (Testcontainers가 채움).
 2. 구글·카카오 개발자 콘솔에 로그인 콜백 주소를 등록한다: `http://localhost:5173/login/oauth2/code/google`, `http://localhost:5173/login/oauth2/code/kakao`
+   - 카카오: `KAKAO_CLIENT_ID`는 [앱 키]의 REST API 키(앱 ID 숫자가 아님), `KAKAO_CLIENT_SECRET`은 [보안]의 Client Secret(활성화). [카카오 로그인]을 켜고 [동의항목]에서 닉네임을 설정한다. 빠지면 KOE101(앱 키), KOE205(동의항목) 오류가 난다.
 3. 백엔드와 프론트를 각각 실행하고 `http://localhost:5173`을 연다. 프론트 개발 서버가 `/api`, `/oauth2`, `/login/oauth2`를 백엔드(8080)로 넘긴다 ([ADR 0014](docs/adr/0014-프론트는-같은-출처로-토큰은-메모리에.md)).
 
 ```bash
