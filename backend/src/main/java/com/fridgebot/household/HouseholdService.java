@@ -71,6 +71,13 @@ public class HouseholdService {
 		}
 	}
 
+	/** 가구 범위 데이터(재고 등)를 다룰 때 쓰는 현재 사용자의 가구 ID (ADR 0006). */
+	@Transactional(readOnly = true)
+	public Long requireHouseholdId(Long userId) {
+		return householdRepository.findHouseholdIdByUserId(userId)
+			.orElseThrow(() -> ApiException.notFound("NOT_IN_HOUSEHOLD", "아직 속한 가구가 없습니다."));
+	}
+
 	private Household mine(Long userId) {
 		return householdRepository.findByMemberUserId(userId)
 			.orElseThrow(() -> ApiException.notFound("NOT_IN_HOUSEHOLD", "아직 속한 가구가 없습니다."));

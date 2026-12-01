@@ -12,4 +12,7 @@ public interface HouseholdRepository extends JpaRepository<Household, Long> {
 	@Query("select m.household from HouseholdMember m where m.id.userId = :userId")
 	Optional<Household> findByMemberUserId(Long userId);
 
+	@Query("select m.id.householdId from HouseholdMember m where m.id.userId = :userId")
+	Optional<Long> findHouseholdIdByUserId(Long userId);
+
 }
