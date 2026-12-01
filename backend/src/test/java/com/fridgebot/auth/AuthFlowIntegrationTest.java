@@ -2,6 +2,8 @@ package com.fridgebot.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
+
 import com.fridgebot.support.IntegrationTestSupport;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
@@ -44,6 +46,8 @@ class AuthFlowIntegrationTest extends IntegrationTestSupport {
 		assertThat(first).bodyJson().extractingPath("$.tokenType").isEqualTo("Bearer");
 		assertThat(refreshCookie(first).isHttpOnly()).isTrue();
 		assertThat(refreshCookie(first).getPath()).isEqualTo("/api/auth");
+		// 며칠씩 열지 않아도 로그인이 유지되도록 30일 (ADR 0004)
+		assertThat(refreshCookie(first).getMaxAge()).isEqualTo((int) Duration.ofDays(30).toSeconds());
 
 		assertThat(exchange(code)).hasStatus(HttpStatus.UNAUTHORIZED)
 			.bodyJson().extractingPath("$.code").isEqualTo("INVALID_LOGIN_CODE");

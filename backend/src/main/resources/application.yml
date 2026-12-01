@@ -49,7 +49,7 @@ app:
     jwt-secret: ${JWT_SECRET}
     frontend-url: ${APP_FRONTEND_URL}
     access-token-ttl: 30m
-    refresh-token-ttl: 14d
+    refresh-token-ttl: 30d
     login-code-ttl: 60s
 
 server:
