@@ -1,0 +1,19 @@
+import { ApiError } from '../api/client'
+
+/** 서버 오류 code를 사용자 문구로 바꾼다. 모르는 code는 서버의 detail을 그대로 보여준다 */
+const messages: Record<string, string> = {
+  VERSION_CONFLICT: '다른 기기에서 먼저 바뀌었어요. 최신 상태로 다시 불러왔으니 확인 후 다시 시도해 주세요.',
+  INSUFFICIENT_QUANTITY: '남은 양보다 많이 쓸 수 없어요.',
+  ITEM_NOT_ACTIVE: '이미 다 먹었거나 버린 재고예요.',
+  INVALID_INVITE_CODE: '초대 코드가 맞지 않아요.',
+  INVITE_CODE_EXPIRED: '만료된 초대 코드예요. 새 코드를 받아 주세요.',
+  ALREADY_IN_HOUSEHOLD: '이미 가구에 속해 있어요.',
+  INVALID_LOGIN_CODE: '로그인 시간이 지났어요. 다시 로그인해 주세요.',
+}
+
+export function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    return (error.code && messages[error.code]) ?? error.message
+  }
+  return '연결에 실패했어요. 잠시 후 다시 시도해 주세요.'
+}

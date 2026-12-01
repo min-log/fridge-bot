@@ -12,6 +12,13 @@ updates:
       # 4.1.x 패치는 계속 받음.
       - dependency-name: 'org.springframework.boot*'
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    groups:
+      dev-tools:
+        dependency-type: development
   - package-ecosystem: github-actions
     directory: /
     schedule:
