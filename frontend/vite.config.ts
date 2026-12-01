@@ -18,8 +18,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
-        name: '냉장고 관리',
-        short_name: '냉장고',
+        name: '냉큼 먹자',
+        short_name: '냉큼 먹자',
         description: '유통기한 지나기 전에 먹자',
         lang: 'ko',
         start_url: '/',

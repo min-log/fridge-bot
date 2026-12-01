@@ -12,6 +12,7 @@ describe('로그인', () => {
 
     renderApp('/')
 
+    expect(await screen.findByRole('heading', { name: '냉큼 먹자' })).toBeInTheDocument()
     expect(await screen.findByRole('link', { name: '카카오로 시작하기' })).toHaveAttribute('href', '/oauth2/authorization/kakao')
   })
 

@@ -9,7 +9,7 @@ export default function LoginPage() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-6">
       <div className="text-center">
-        <h1 className="text-2xl font-bold">냉장고 관리</h1>
+        <h1 className="text-2xl font-bold">냉큼 먹자</h1>
         <p className="mt-2 text-sm text-slate-600">유통기한 지나기 전에 먹자</p>
       </div>
       {params.get('error') && (
