@@ -25,6 +25,24 @@ describe('로그인', () => {
     expect(await screen.findByRole('link', { name: '카카오로 시작하기' })).toHaveAttribute('href', '/oauth2/authorization/kakao')
   })
 
+  it('로그인 화면의 두부를 누르면 다른 말을 한다', async () => {
+    server.use(http.post('/api/auth/refresh', () => problem(401, 'INVALID_REFRESH_TOKEN')))
+    const user = userEvent.setup()
+    renderApp('/login')
+
+    await user.click(await screen.findByRole('button', { name: '쉿, 여기예요!' }))
+
+    expect(await screen.findByRole('button', { name: /제가 먼저 알려 드릴게요/ })).toBeInTheDocument()
+  })
+
+  it('초대 링크로 들어오면 로그인 화면에서 초대받았다고 알려 준다', async () => {
+    server.use(http.post('/api/auth/refresh', () => problem(401, 'INVALID_REFRESH_TOKEN')))
+    renderApp('/join?code=abcd2345')
+
+    expect(await screen.findByRole('button', { name: /가족이 냉장고에 초대했어요/ })).toBeInTheDocument()
+    expect(screen.getByText('초대받은 냉장고에 들어가려면 먼저 로그인해 주세요.')).toBeInTheDocument()
+  })
+
   it('1회용 로그인 코드는 StrictMode에서도 한 번만 교환하고 재고 화면으로 간다', async () => {
     const exchanged: string[] = []
     server.use(

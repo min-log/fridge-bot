@@ -1,5 +1,16 @@
 @import "tailwindcss";
 
+/* 글자 로고 전용: Jua(OFL)에서 "냉큼 먹자" 네 글자만 남긴 파일 (assets/fonts/OFL-Jua.txt) */
+@font-face {
+  font-family: "Jua Wordmark";
+  src: url("./assets/fonts/jua-wordmark.woff2") format("woff2");
+  font-display: swap;
+}
+
+@theme {
+  --font-jua: "Jua Wordmark", ui-rounded, system-ui, sans-serif;
+}
+
 html {
   -webkit-tap-highlight-color: transparent;
 }
@@ -44,13 +55,21 @@ body {
   transition: transform 0.9s cubic-bezier(0.3, 1.1, 0.45, 1);
 }
 
+/* 로그인: 살짝 열린 문이 아주 조금씩 움직이고, 문틈의 두부가 살짝 흔들린다 */
+@keyframes door-peek { 0%, 100% { transform: rotateY(32deg) } 50% { transform: rotateY(38deg) } }
+@keyframes tofu-peek { 0%, 100% { transform: translateX(0) rotate(0deg) } 50% { transform: translateX(-5px) rotate(-3deg) } }
+.door-peek { transform-origin: right center; animation: door-peek 3.6s ease-in-out infinite; }
+.tofu-peek { transform-origin: 50% 100%; animation: tofu-peek 3.2s ease-in-out infinite; }
+.tofu-peek ellipse { display: none; }
+
 /* 목록은 두부가 문을 연 뒤에 올라온다 */
 .sheet-enter { animation: sheet-up 0.55s cubic-bezier(0.25, 1, 0.4, 1) both; }
 .sheet-enter-late { animation: sheet-up 0.55s cubic-bezier(0.25, 1, 0.4, 1) 1.9s both; }
 .fade-up { animation: fade-up 0.3s ease-out both; }
 
 @media (prefers-reduced-motion: reduce) {
-  .tofu-idle, .tofu-walk, .tofu-walk .tofu-leg-a, .tofu-walk .tofu-leg-b, .tofu-eye { animation: none; }
+  .tofu-idle, .tofu-walk, .tofu-walk .tofu-leg-a, .tofu-walk .tofu-leg-b, .tofu-eye, .tofu-peek { animation: none; }
+  .door-peek { animation: none; transform: rotateY(35deg); }
   .tofu-arm, .fridge-door { transition: none; }
   .sheet-enter, .sheet-enter-late, .fade-up { animation-duration: 0.01s; animation-delay: 0s; }
 }

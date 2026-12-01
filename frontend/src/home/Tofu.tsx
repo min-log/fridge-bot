@@ -1,12 +1,12 @@
 import type { DoorPhase } from './tofuLines'
 
 /** 냉큼 먹자 캐릭터 두부. 걷기·팔 뻗기는 CSS 클래스로 움직인다 (index.css) */
-export default function Tofu({ phase, size = 140 }: { phase?: DoorPhase; size?: number }) {
+export default function Tofu({ phase, size = 140, className }: { phase?: DoorPhase; size?: number; className?: string }) {
   const walking = phase === 'walking'
   const reaching = phase === 'reaching' || phase === 'opening'
   return (
     <svg
-      className={walking ? 'tofu tofu-walk' : 'tofu tofu-idle'}
+      className={className ?? (walking ? 'tofu tofu-walk' : 'tofu tofu-idle')}
       width={size}
       height={(size * 180) / 140}
       viewBox="0 0 140 180"
