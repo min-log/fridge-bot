@@ -4,6 +4,7 @@ import { entries, locationLabels } from '../api/labels'
 import { useItems, useMe } from '../api/queries'
 import type { InventoryItem, StorageLocation } from '../api/types'
 import { ErrorText } from '../components/ui'
+import Wordmark from '../components/Wordmark'
 import ItemRow from './ItemRow'
 import { itemLook } from './itemLook'
 import SettingsSheet from './SettingsSheet'
@@ -36,7 +37,9 @@ export default function FridgePage() {
       <Fridge items={all.filter((i) => i.location === 'FRIDGE')} open={door.phase === 'opening' || door.phase === 'open'} onOpen={door.open} />
 
       <header className="absolute inset-x-0 top-0 z-10 grid grid-cols-[1fr_auto] items-center gap-x-3 px-5 pt-[max(24px,env(safe-area-inset-top))]">
-        <h1 className="text-[22px] font-extrabold tracking-tight">냉큼 먹자</h1>
+        <h1>
+          <Wordmark size={26} />
+        </h1>
         <p className="col-span-2 row-start-2 mt-1.5 truncate text-[13px] text-[#6b6b66]">
           {me.data?.household?.name} · 재료 {all.length}개
           {urgentCount > 0 && <span className="font-bold text-[#d93a3f]"> · 임박 {urgentCount}개</span>}
