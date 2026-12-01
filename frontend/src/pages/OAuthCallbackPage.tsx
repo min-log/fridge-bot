@@ -36,7 +36,7 @@ export default function OAuthCallbackPage() {
         <p role="alert" className="text-red-700">
           {errorMessage(error)}
         </p>
-        <Link to="/login" replace className="text-teal-700 underline">
+        <Link to="/login" replace className="underline">
           로그인 화면으로
         </Link>
       </div>

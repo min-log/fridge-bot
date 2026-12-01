@@ -2,10 +2,13 @@ import { useState, type FormEvent } from 'react'
 import { useCreateHousehold, useJoinHousehold } from '../api/queries'
 import { Button, ErrorText, Field } from './ui'
 import { inputClass } from './styles'
+import { clearPendingInvite, getPendingInvite } from '../auth/pendingInvite'
 
 export default function HouseholdSetup({ nickname }: { nickname: string }) {
   const [name, setName] = useState('우리 집')
-  const [code, setCode] = useState('')
+  // 초대 링크로 들어왔으면 코드를 미리 채운다
+  const [invited] = useState(() => getPendingInvite())
+  const [code, setCode] = useState(invited ?? '')
   const create = useCreateHousehold()
   const join = useJoinHousehold()
 
@@ -15,7 +18,7 @@ export default function HouseholdSetup({ nickname }: { nickname: string }) {
   }
   const onJoin = (e: FormEvent) => {
     e.preventDefault()
-    join.mutate(code.trim().toUpperCase())
+    join.mutate(code.trim().toUpperCase(), { onSuccess: clearPendingInvite })
   }
 
   return (
@@ -38,6 +41,7 @@ export default function HouseholdSetup({ nickname }: { nickname: string }) {
 
       <form onSubmit={onJoin} className="space-y-3 rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
         <h2 className="font-medium">초대 코드로 참여</h2>
+        {invited && <p className="text-sm text-[#6b6b66]">초대 링크의 코드를 넣어 두었어요. 참여하기를 눌러 주세요.</p>}
         <Field label="초대 코드">
           <input
             className={`${inputClass} uppercase tracking-widest`}
