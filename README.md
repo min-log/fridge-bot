@@ -30,7 +30,7 @@ cd frontend && npm ci && npm test # 화면 테스트 (Vitest, MSW)
 
 앱 실행:
 
-1. `.env.example`을 `.env`로 복사해 JWT·소셜 로그인 값을 채운다. DB·Redis 줄은 주석으로 둔다 (Testcontainers가 채움).
+1. `.env.example`을 `.env`로 복사해 JWT·소셜 로그인·Claude API(`ANTHROPIC_API_KEY`, `AI_RECEIPT_MODEL`, `AI_MONTHLY_BUDGET_USD`)·영수증 저장 폴더(`RECEIPT_UPLOAD_DIR`) 값을 채운다. DB·Redis 줄은 주석으로 둔다 (Testcontainers가 채움).
 2. 구글·카카오 개발자 콘솔에 로그인 콜백 주소를 등록한다: `http://localhost:5173/login/oauth2/code/google`, `http://localhost:5173/login/oauth2/code/kakao`
    - 카카오: `KAKAO_CLIENT_ID`는 [앱 키]의 REST API 키(앱 ID 숫자가 아님), `KAKAO_CLIENT_SECRET`은 [보안]의 Client Secret(활성화). [카카오 로그인]을 켜고 [동의항목]에서 닉네임을 설정한다. 빠지면 KOE101(앱 키), KOE205(동의항목) 오류가 난다.
 3. 백엔드와 프론트를 각각 실행하고 `http://localhost:5173`을 연다. 프론트 개발 서버가 `/api`, `/oauth2`, `/login/oauth2`를 백엔드(8080)로 넘긴다 ([ADR 0014](docs/adr/0014-프론트는-같은-출처로-토큰은-메모리에.md)).
@@ -43,7 +43,13 @@ cd backend && set -a && source ../.env && set +a && ./gradlew bootTestRun
 cd frontend && npm run dev
 ```
 
-실제 LLM API를 부르는 테스트(`@Tag("llm")`)는 CI에서 제외하고 `./gradlew llmTest`로 직접 실행한다.
+실제 LLM API를 부르는 테스트(`@Tag("llm")`)는 CI에서 제외하고 직접 실행한다. 비용이 들고, 영수증 사진은 개인 정보라 저장소 밖 폴더에서 읽는다.
+
+```bash
+cd backend && set -a && source ../.env && set +a && RECEIPT_SAMPLES_DIR=~/receipts ./gradlew llmTest
+```
+
+사진 방식과 OCR 방식, 모델별 비교는 [tools/receipt-ocr](tools/receipt-ocr/README.md)를 본다.
 
 ## 비밀값
 
