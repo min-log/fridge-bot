@@ -547,12 +547,13 @@ describe('재료 담기', () => {
   })
 
   it('사진을 고르면 영수증을 올리고, 읽는 동안 기다렸다가 읽은 품목을 보여 준다', async () => {
-    let uploaded: File | null = null
+    let uploaded = ''
     let reads = 0
     server.use(
       ...base(),
       http.post('/api/receipts', async ({ request }) => {
-        uploaded = (await request.formData()).get('image') as File
+        // formData()로 읽으면 Node 24(CI)의 multipart 파싱이 실패해 원본 본문을 그대로 본다
+        uploaded = await request.text()
         return HttpResponse.json({ id: 7, status: 'UPLOADED' }, { status: 202 })
       }),
       http.get('/api/receipts/7', () => {
@@ -572,9 +573,9 @@ describe('재료 담기', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(3)
     expect(within(list).getByText('재고 제외')).toBeInTheDocument()
     expect(screen.getByText(/재료 2개/)).toBeInTheDocument()
-    // 테스트 환경(jsdom → Node fetch)에서는 파일 이름이 'blob'으로 바뀌어 내용과 형식만 본다
-    expect(await uploaded!.text()).toBe('jpeg')
-    expect(uploaded!.type).toBe('image/jpeg')
+    // 테스트 환경(jsdom → Node fetch)에서는 파일 이름이 'blob'으로 바뀌어 필드 이름·형식·내용만 본다
+    expect(uploaded).toContain('name="image"')
+    expect(uploaded).toMatch(/Content-Type: image\/jpeg\r\n\r\njpeg\r\n/)
   })
 
   it('이미 올린 영수증이면 그때 읽은 결과로 보낸다', async () => {
