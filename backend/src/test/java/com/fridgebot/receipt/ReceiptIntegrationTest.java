@@ -90,14 +90,14 @@ class ReceiptIntegrationTest extends IntegrationTestSupport {
 		assertThat(parsed).bodyJson().extractingPath("$.totalMismatch").isEqualTo(false);
 
 		Prompt prompt = ai.prompts().getFirst();
-		assertThat(((AnthropicChatOptions) prompt.getOptions()).getModel()).isEqualTo("claude-opus-5-5");
+		assertThat(((AnthropicChatOptions) prompt.getOptions()).getModel()).isEqualTo("claude-haiku-5-5");
 		assertThat(((UserMessage) prompt.getInstructions().get(1)).getMedia()).singleElement()
 			.satisfies(media -> assertThat(media.getMimeType()).hasToString("image/jpeg"));
 
 		assertThat(usageLogs.findByHouseholdIdOrderByIdAsc(householdId)).singleElement().satisfies(log -> {
 			assertThat(log.isSuccess()).isTrue();
 			assertThat(log.getUserId()).isEqualTo(owner);
-			assertThat(log.getCostUsd()).isEqualByComparingTo("0.014");
+			assertThat(log.getCostUsd()).isEqualByComparingTo("0.00035"); // Haiku: 입력 1500 × $0.10 + 출력 400 × $0.50 (100만 토큰당)
 		});
 	}
 

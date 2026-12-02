@@ -49,6 +49,8 @@ cd frontend && npm run dev
 cd backend && set -a && source ../.env && set +a && RECEIPT_SAMPLES_DIR=~/receipts ./gradlew llmTest
 ```
 
+사진 방식과 OCR 방식, 모델별 비교는 [tools/receipt-ocr](tools/receipt-ocr/README.md)를 본다.
+
 ## 비밀값
 
 - `application.yml`에는 접속 정보·키의 기본값을 두지 않는다. 환경변수로만 받는다.

@@ -66,15 +66,19 @@ public class ReceiptRecognizer {
 	 * @throws RecognitionFailedException 호출 실패(AI 코드 그대로) 또는 PARSE_FAILED
 	 */
 	public ReceiptParseResult recognize(Long householdId, Long userId, ReceiptImageType type, byte[] image) {
-		String model = properties.receiptModel();
+		UserMessage user = UserMessage.builder()
+			.text("이 영수증을 읽어 주세요.")
+			.media(Media.builder().mimeType(type.mimeType()).data(image).build())
+			.build();
+		return recognize(householdId, userId, properties.receiptModel(), user);
+	}
+
+	/** 모델과 입력(사진 또는 OCR 글자)을 바꿔 비교할 수 있게 나눠 둔다 (ReceiptRecognizerLlmTest) */
+	ReceiptParseResult recognize(Long householdId, Long userId, String model, UserMessage user) {
 		AnthropicChatOptions options = AnthropicChatOptions.builder()
 			.model(model)
 			.maxTokens(MAX_TOKENS)
 			.outputSchema(outputSchema)
-			.build();
-		UserMessage user = UserMessage.builder()
-			.text("이 영수증을 읽어 주세요.")
-			.media(Media.builder().mimeType(type.mimeType()).data(image).build())
 			.build();
 		Prompt prompt = new Prompt(List.of(new SystemMessage(SYSTEM_PROMPT), user), options);
 

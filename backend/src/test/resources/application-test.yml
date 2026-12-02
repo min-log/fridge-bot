@@ -7,7 +7,7 @@ KAKAO_CLIENT_SECRET: test-kakao-secret
 JWT_SECRET: dGVzdC1vbmx5LWp3dC1zZWNyZXQtbm90LWZvci1wcm9kdWN0aW9uLXVzZQ== # gitleaks:allow
 APP_FRONTEND_URL: http://localhost:5173
 ANTHROPIC_API_KEY: test-anthropic-key
-AI_RECEIPT_MODEL: claude-opus-5-5
+AI_RECEIPT_MODEL: claude-haiku-5-5
 AI_MONTHLY_BUDGET_USD: 5
 RECEIPT_UPLOAD_DIR: build/test-uploads
 app:
