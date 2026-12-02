@@ -8,9 +8,12 @@ export default function Sheet({
   onClose,
   children,
   footer,
+  header,
   tone = 'white',
 }: {
   title: string
+  /** 제목 줄 대신 보여 줄 머리말 (닫기 버튼은 그대로). title은 화면 읽기용 이름으로 쓴다 */
+  header?: ReactNode
   subtitle?: string
   icon?: ReactNode
   onClose: () => void
@@ -36,11 +39,15 @@ export default function Sheet({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 px-[18px] pb-3 pt-[18px]">
-          {icon}
-          <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-extrabold">{title}</h2>
-            {subtitle && <p className="text-xs text-[#8a8a85]">{subtitle}</p>}
-          </div>
+          {header ?? (
+            <>
+              {icon}
+              <div className="min-w-0 flex-1">
+                <h2 className="text-lg font-extrabold">{title}</h2>
+                {subtitle && <p className="text-xs text-[#8a8a85]">{subtitle}</p>}
+              </div>
+            </>
+          )}
           <button
             type="button"
             onClick={onClose}

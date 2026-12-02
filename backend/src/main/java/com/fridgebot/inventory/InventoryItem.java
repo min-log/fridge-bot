@@ -104,6 +104,20 @@ public class InventoryItem {
 		return new InventoryEvent(id, userId, InventoryEventType.ADD, quantity, null);
 	}
 
+	/**
+	 * 같은 재료를 같은 유통기한으로 또 담으면 새 줄을 만들지 않고 양을 늘린다.
+	 * 이번에 날짜를 직접 정해 담았으면 그 날짜가 확인된 것으로 보고 추정 표시를 뗀다.
+	 */
+	public InventoryEvent addMore(Long userId, BigDecimal amount, boolean expiresOnEntered) {
+		requireActive();
+		requirePositive(amount);
+		quantity = quantity.add(amount);
+		if (expiresOnEntered) {
+			expiresOnEstimated = false;
+		}
+		return new InventoryEvent(id, userId, InventoryEventType.ADD, amount, null);
+	}
+
 	/** 일부 또는 전부 사용. 남은 양이 0이 되면 다 먹은 상태가 된다. */
 	public InventoryEvent consume(Long userId, BigDecimal amount) {
 		requireActive();
@@ -176,7 +190,8 @@ public class InventoryItem {
 	public boolean needsReestimate(Changes changes) {
 		return expiresOnEstimated && changes.expiresOn() == null
 				&& ((changes.category() != null && changes.category() != category)
-						|| (changes.location() != null && changes.location() != location));
+						|| (changes.location() != null && changes.location() != location)
+						|| (changes.name() != null && !changes.name().strip().equals(name)));
 	}
 
 	public void requireVersion(Long expected) {

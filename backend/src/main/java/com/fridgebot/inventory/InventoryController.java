@@ -46,12 +46,31 @@ public class InventoryController {
 		return inventoryService.list(userId, status, location, expiringWithinDays);
 	}
 
+	/** 이름·카테고리·보관 위치로 추정한 유통기한 (오늘 산 것으로 보고 계산) */
+	@GetMapping("/expiry-estimate")
+	public InventoryService.ExpiryEstimate expiryEstimate(@RequestParam(required = false) @Size(max = 100) String name,
+			@RequestParam ItemCategory category, @RequestParam StorageLocation location) {
+		return inventoryService.estimateExpiry(name, category, location);
+	}
+
 	@PostMapping
 	public ResponseEntity<InventoryItemView> create(@CurrentUserId Long userId,
 			@Valid @RequestBody CreateItemRequest request) {
 		return ResponseEntity.status(HttpStatus.CREATED)
 			.body(inventoryService.create(userId, new NewItem(request.name(), request.category(), request.quantity(),
 					request.unit(), request.location(), request.purchasedOn(), request.expiresOn())));
+	}
+
+	/** 재료 담기 화면에서 고른 여러 재료를 한 번에 담는다. 하나라도 잘못되면 아무것도 담지 않는다 */
+	@PostMapping("/bulk")
+	public ResponseEntity<List<InventoryItemView>> createAll(@CurrentUserId Long userId,
+			@Valid @RequestBody BulkCreateRequest request) {
+		List<NewItem> items = request.items()
+			.stream()
+			.map(i -> new NewItem(i.name(), i.category(), i.quantity(), i.unit(), i.location(), i.purchasedOn(),
+					i.expiresOn()))
+			.toList();
+		return ResponseEntity.status(HttpStatus.CREATED).body(inventoryService.createAll(userId, items));
 	}
 
 	@GetMapping("/{id}")
@@ -99,6 +118,9 @@ public class InventoryController {
 			@NotNull StorageLocation location,
 			LocalDate purchasedOn,
 			LocalDate expiresOn) {
+	}
+
+	public record BulkCreateRequest(@NotNull @Size(min = 1, max = 30) List<@Valid @NotNull CreateItemRequest> items) {
 	}
 
 	public record UpdateItemRequest(

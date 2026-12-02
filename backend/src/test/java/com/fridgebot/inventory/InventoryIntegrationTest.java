@@ -55,6 +55,72 @@ class InventoryIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void itemNameShelfLifeOverridesCategoryDefault() {
+		// 라면은 가공식품(실온 3일)이지만 이름별 일수(실온 180일)를 먼저 쓴다. 띄어쓰기는 무시
+		MvcTestResult created = create(owner, """
+				{"name":"라 면","category":"PROCESSED","quantity":5,"unit":"PIECE","location":"PANTRY"}""");
+
+		assertThat(created).bodyJson().extractingPath("$.expiresOn").isEqualTo(today.plusDays(180).toString());
+		assertThat(created).bodyJson().extractingPath("$.expiresOnEstimated").isEqualTo(true);
+	}
+
+	@Test
+	void bulkCreateAddsAllWithEstimatedExpiryOrNothing() {
+		MvcTestResult created = post(owner, "/api/items/bulk", """
+				{"items":[
+				  {"name":"양파","category":"VEGETABLE","quantity":1,"unit":"PIECE","location":"PANTRY"},
+				  {"name":"두부","category":"TOFU_BEAN","quantity":1,"unit":"PIECE","location":"FRIDGE"}]}""");
+
+		assertThat(created).hasStatus(HttpStatus.CREATED);
+		assertThat(created).bodyJson().extractingPath("$[*].expiresOn").asArray()
+			.containsExactly(today.plusDays(30).toString(), today.plusDays(5).toString());
+		assertThat(created).bodyJson().extractingPath("$[*].expiresOnEstimated").asArray().containsOnly(true);
+
+		// 하나라도 잘못되면(미래 구매일) 앞의 재료도 담지 않는다
+		MvcTestResult failed = post(owner, "/api/items/bulk", """
+				{"items":[
+				  {"name":"우유","category":"DAIRY","quantity":1,"unit":"PIECE","location":"FRIDGE"},
+				  {"name":"계란","category":"EGG","quantity":1,"unit":"PIECE","location":"FRIDGE","purchasedOn":"%s"}]}""".formatted(today.plusDays(1)));
+		assertThat(failed).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(get(owner, "/api/items")).bodyJson().extractingPath("$[*].name").asArray()
+			.containsExactlyInAnyOrder("양파", "두부");
+		assertThat(post(owner, "/api/items/bulk", "{\"items\":[]}")).hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	void sameItemWithSameExpiryAddsQuantityInsteadOfNewRow() {
+		String tofu = """
+				{"name":"두부","category":"TOFU_BEAN","quantity":1,"unit":"PIECE","location":"FRIDGE"}""";
+		String id = idOf(create(owner, tofu));
+
+		// 추정 날짜가 같으니 합쳐진다. 한 번에 두 번 담아도 한 줄로 돌려준다
+		MvcTestResult again = post(owner, "/api/items/bulk", "{\"items\":[" + tofu + "," + tofu + "]}");
+		assertThat(again).bodyJson().extractingPath("$[*].id").asArray().containsExactly(Integer.valueOf(id));
+		assertThat(again).bodyJson().extractingPath("$[0].quantity").isEqualTo(3.0);
+
+		// 유통기한이나 보관 위치가 다르면 따로 둔다 (공백은 떼고 비교)
+		create(owner, """
+				{"name":"두부","category":"TOFU_BEAN","quantity":1,"unit":"PIECE","location":"FRIDGE","expiresOn":"%s"}"""
+			.formatted(today.plusDays(9)));
+		create(owner, """
+				{"name":" 두부 ","category":"TOFU_BEAN","quantity":1,"unit":"PIECE","location":"FREEZER"}""");
+		assertThat(get(owner, "/api/items")).bodyJson().extractingPath("$[*].quantity").asArray()
+			.containsExactlyInAnyOrder(3.0, 1.0, 1.0);
+		assertThat(get(owner, "/api/items/" + id + "/events")).bodyJson().extractingPath("$[*].type").asArray()
+			.containsExactly("ADD", "ADD", "ADD");
+	}
+
+	@Test
+	void estimatesExpiryForTheFormBeforeCreating() {
+		assertThat(get(owner, "/api/items/expiry-estimate?name=양파&category=VEGETABLE&location=PANTRY")).bodyJson()
+			.isEqualTo("{\"expiresOn\":\"" + today.plusDays(30) + "\",\"days\":30}");
+		// 이름별 일수가 없으면 카테고리 기본값 (VEGETABLE / FRIDGE = 5일)
+		assertThat(get(owner, "/api/items/expiry-estimate?name=깻잎&category=VEGETABLE&location=FRIDGE")).bodyJson()
+			.extractingPath("$.days").isEqualTo(5);
+		assertThat(get(owner, "/api/items/expiry-estimate?category=VEGETABLE")).hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
 	void listsActiveItemsByExpiryWithFilters() {
 		create(owner, item("우유", "DAIRY", "FRIDGE", today.plusDays(2)));
 		create(owner, item("만두", "FROZEN_FOOD", "FREEZER", today.plusDays(60)));

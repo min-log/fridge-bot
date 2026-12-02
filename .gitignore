@@ -30,6 +30,8 @@ dist/
 # --- 런타임 데이터 ---
 uploads/
 data/
+# 공공데이터 원본 (정리한 결과만 커밋)
+tools/ingredient-data/raw.json
 
 # --- 개인 메모 (공개 저장소에 올리지 않음) ---
 docs/private/

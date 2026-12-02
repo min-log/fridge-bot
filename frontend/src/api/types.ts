@@ -40,6 +40,12 @@ export interface InventoryItem {
   version: number
 }
 
+/** GET /api/items/expiry-estimate: 오늘 산 것으로 보고 추정한 유통기한 */
+export interface ExpiryEstimate {
+  expiresOn: string
+  days: number
+}
+
 export interface NewItem {
   name: string
   category: ItemCategory
@@ -56,6 +62,45 @@ export interface TokenResponse {
   expiresIn: number
 }
 
+export type ReceiptStatus = 'UPLOADED' | 'PARSING' | 'PARSED' | 'FAILED' | 'CONFIRMED'
+
+/** backend ReceiptView */
+export interface Receipt {
+  id: number
+  status: ReceiptStatus
+  /** status = FAILED 일 때의 고정 코드 (NO_ITEMS, PARSE_FAILED, BUDGET_EXCEEDED 등) */
+  failureReason: string | null
+  storeName: string | null
+  purchasedOn: string | null
+  totalAmount: number | null
+  itemsTotal: number
+  /** 품목 금액 합과 합계가 5%보다 많이 다르면 true */
+  totalMismatch: boolean
+  items: ReceiptItem[]
+  editedAt: string | null
+  version: number
+  createdAt: string
+}
+
+export interface ReceiptItem {
+  id: number
+  rawName: string
+  name: string
+  category: ItemCategory
+  quantity: number
+  unit: QuantityUnit
+  unitPrice: number | null
+  amount: number
+  /** true: 봉투·생활용품 등 재고에 넣지 않을 품목 */
+  excluded: boolean
+}
+
+/** 업로드·다시 시도 응답 (202) */
+export interface ReceiptAccepted {
+  id: number
+  status: ReceiptStatus
+}
+
 /** RFC 9457 ProblemDetail + 고정 code (ADR 0007) */
 export interface Problem {
   status: number
@@ -63,4 +108,6 @@ export interface Problem {
   detail?: string
   code?: string
   current?: InventoryItem
+  /** DUPLICATE_RECEIPT: 이미 올린 영수증 id */
+  receiptId?: number
 }

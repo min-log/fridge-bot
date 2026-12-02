@@ -1,16 +1,30 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
-import type { DiscardReason, Household, InventoryItem, Me, NewItem, StorageLocation } from './types'
+import type {
+  DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, NewItem, Receipt, ReceiptAccepted, StorageLocation,
+} from './types'
 
 export const keys = {
   me: ['me'] as const,
   household: ['household'] as const,
   items: (location?: StorageLocation) => ['items', location ?? 'ALL'] as const,
   allItems: ['items'] as const,
+  receipt: (id: number) => ['receipt', id] as const,
 }
 
 export function useMe() {
   return useQuery({ queryKey: keys.me, queryFn: () => api<Me>('GET', '/api/me') })
+}
+
+/** 등록 화면에 미리 보여 줄 유통기한. 이름을 칠 때마다 바뀌면 이전 값을 유지한다 */
+export function useExpiryEstimate(name: string, category: ItemCategory, location: StorageLocation) {
+  const params = new URLSearchParams({ name, category, location })
+  return useQuery({
+    queryKey: ['expiry-estimate', name, category, location],
+    queryFn: () => api<ExpiryEstimate>('GET', `/api/items/expiry-estimate?${params}`),
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
+  })
 }
 
 export function useHousehold(enabled = true) {
@@ -49,7 +63,7 @@ export const useJoinHousehold = () =>
 export const useRegenerateInviteCode = () =>
   useHouseholdMutation(() => api<Household>('POST', '/api/households/invite-code'))
 
-function useItemMutation<V>(fn: (v: V) => Promise<unknown>) {
+function useItemMutation<V, R>(fn: (v: V) => Promise<R>) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: fn,
@@ -58,7 +72,16 @@ function useItemMutation<V>(fn: (v: V) => Promise<unknown>) {
   })
 }
 
-export const useCreateItem = () => useItemMutation((item: NewItem) => api<InventoryItem>('POST', '/api/items', { ...item }))
+
+/** 여러 재료를 한 번에 담는다. 서버가 한 트랜잭션으로 처리해 하나라도 실패하면 아무것도 담지 않는다 */
+export const useCreateItems = () =>
+  useItemMutation((items: NewItem[]) => api<InventoryItem[]>('POST', '/api/items/bulk', { items }))
+
+/** 바꿀 값만 보낸다. expiresOn을 보내지 않으면 서버가 정한 날짜(추정이면 다시 추정)를 둔다 */
+export const useUpdateItem = () =>
+  useItemMutation(({ item, changes }: { item: InventoryItem; changes: Partial<NewItem> }) =>
+    api<InventoryItem>('PATCH', `/api/items/${item.id}`, { version: item.version, ...changes }),
+  )
 
 export const useConsumeItem = () =>
   useItemMutation(({ item, quantity }: { item: InventoryItem; quantity: number }) =>
@@ -72,3 +95,32 @@ export const useDiscardItem = () =>
 
 export const useDeleteItem = () =>
   useItemMutation((item: InventoryItem) => api<void>('DELETE', `/api/items/${item.id}?version=${item.version}`))
+
+/** 인식 중(UPLOADED·PARSING)이면 2초마다 다시 읽는다. 인식은 서버에서 따로 돈다 (ADR 0016) */
+export function useReceipt(id: number) {
+  return useQuery({
+    queryKey: keys.receipt(id),
+    queryFn: () => api<Receipt>('GET', `/api/receipts/${id}`),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status
+      return status === 'UPLOADED' || status === 'PARSING' ? 2000 : false
+    },
+  })
+}
+
+export const useUploadReceipt = () =>
+  useMutation({
+    mutationFn: (image: File) => {
+      const form = new FormData()
+      form.append('image', image)
+      return api<ReceiptAccepted>('POST', '/api/receipts', form)
+    },
+  })
+
+export function useRetryReceipt(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<ReceiptAccepted>('POST', `/api/receipts/${id}/retry`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.receipt(id) }),
+  })
+}

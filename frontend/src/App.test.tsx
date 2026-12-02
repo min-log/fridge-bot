@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { describe, expect, it } from 'vitest'
-import type { Me } from './api/types'
+import type { Me, Receipt } from './api/types'
 import { EMPTY_LINE } from './home/tofuLines'
 import { renderApp } from './test/render'
 
@@ -13,7 +13,7 @@ async function openRow(user: User, name: string) {
   await user.click(await screen.findByRole('button', { name: '냉장고 열기' }))
   await user.click(await screen.findByRole('button', { name: new RegExp(name) }))
 }
-import { item, me, problem, server, signedIn } from './test/server'
+import { expiryEstimate, item, me, problem, server, signedIn } from './test/server'
 
 describe('로그인', () => {
   it('리프레시 쿠키가 없으면 로그인 화면으로 보낸다', async () => {
@@ -119,13 +119,83 @@ describe('재고', () => {
 
     await openRow(user, '우유')
     await user.click(screen.getByRole('button', { name: '먹었어요' }))
+    // 하나만 먹는 일이 많아 1개부터 시작한다. 직접 적을 수도 있다
     const amount = screen.getByLabelText('먹은 양')
+    expect(amount).toHaveValue(1)
     await user.clear(amount)
     await user.type(amount, '0.5')
-    await user.click(screen.getByRole('button', { name: '확인' }))
+    await user.click(screen.getByRole('button', { name: '0.5개 먹었어요' }))
 
     await waitFor(() => expect(screen.getByText(/1\.5개/)).toBeInTheDocument())
     expect(body).toEqual({ quantity: 0.5, version: 0 })
+  })
+
+  it('먹은 양은 하나씩 늘리고 줄이거나, 다 먹었어요로 남은 양 전부를 보낸다', async () => {
+    const bodies: unknown[] = []
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([item({ quantity: 3 })])),
+      http.post('/api/items/10/consume', async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json(item({ quantity: 1, version: 1 }))
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/')
+
+    await openRow(user, '우유')
+    await user.click(screen.getByRole('button', { name: '먹었어요' }))
+    await user.click(screen.getByRole('button', { name: '먹은 양 늘리기' }))
+    await user.click(screen.getByRole('button', { name: '먹은 양 늘리기' }))
+    expect(screen.getByLabelText('먹은 양')).toHaveValue(3)
+    expect(screen.getByRole('button', { name: '먹은 양 늘리기' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: '먹은 양 줄이기' }))
+    await user.click(screen.getByRole('button', { name: '2개 먹었어요' }))
+    await waitFor(() => expect(bodies).toEqual([{ quantity: 2, version: 0 }]))
+
+    await user.click(await screen.findByRole('button', { name: /우유/ }))
+    await user.click(screen.getByRole('button', { name: '먹었어요' }))
+    await user.click(screen.getByRole('button', { name: '다 먹었어요' }))
+    await waitFor(() => expect(bodies).toHaveLength(2))
+    expect(bodies[1]).toEqual({ quantity: 3, version: 0 })
+  })
+
+  it('더 보기에서 시트로 보관 위치·유통기한을 고치고, 잘못 등록한 재고는 삭제한다', async () => {
+    let patched: unknown
+    let deleted = false
+    server.use(
+      signedIn(),
+      expiryEstimate(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([item({ quantity: 2 })])),
+      http.patch('/api/items/10', async ({ request }) => {
+        patched = await request.json()
+        return HttpResponse.json(item({ quantity: 2, location: 'FREEZER', version: 1 }))
+      }),
+      http.delete('/api/items/10', () => {
+        deleted = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/')
+
+    await openRow(user, '우유')
+    await user.click(screen.getByRole('button', { name: '더 보기' }))
+    await user.click(screen.getByRole('button', { name: '유통기한·보관 위치 고치기' }))
+    const sheet = await screen.findByRole('dialog', { name: '우유' })
+    await user.click(within(sheet).getByRole('radio', { name: '냉동' }))
+    await user.click(within(sheet).getByRole('button', { name: /^유통기한/ }))
+    await user.click(within(sheet).getByRole('button', { name: '12월 24일' }))
+    await user.click(within(sheet).getByRole('button', { name: '저장' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(patched).toEqual({ version: 0, location: 'FREEZER', expiresOn: '2026-12-24' })
+
+    await user.click(screen.getByRole('button', { name: '더 보기' }))
+    await user.click(screen.getByRole('button', { name: '잘못 등록해서 삭제' }))
+    await waitFor(() => expect(deleted).toBe(true))
   })
 
   it('다른 기기가 먼저 바꿔 409가 나면 안내하고 최신 목록을 다시 읽는다', async () => {
@@ -167,36 +237,151 @@ describe('재고', () => {
 
     await openRow(user, '우유')
     await user.click(screen.getByRole('button', { name: '먹었어요' }))
-    await user.click(screen.getByRole('button', { name: '확인' }))
+    await user.click(screen.getByRole('button', { name: '1개 먹었어요' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('다른 기기에서 먼저 바뀌었어요')
     expect(screen.getByLabelText('먹은 양')).toHaveValue(0.5)
   })
 
-  it('유통기한을 비우면 보내지 않아 서버가 추정하게 한다', async () => {
-    let body: Record<string, unknown> = {}
+})
+
+describe('재료 시트', () => {
+  const setup = () => {
+    const sent: { bulk: unknown } = { bulk: null }
     server.use(
       signedIn(),
+      expiryEstimate(),
       http.get('/api/me', () => HttpResponse.json(me())),
       http.get('/api/items', () => HttpResponse.json([])),
-      http.post('/api/items', async ({ request }) => {
-        body = (await request.json()) as Record<string, unknown>
-        return HttpResponse.json(item(), { status: 201 })
+      http.post('/api/items/bulk', async ({ request }) => {
+        sent.bulk = await request.json()
+        return HttpResponse.json([item({ id: 30 })], { status: 201 })
       }),
     )
+    return sent
+  }
+
+  it('재료를 누르면 시트에서 보관 위치·양·유통기한을 정하고, 추천 날짜로 되돌릴 수 있다', async () => {
+    const sent = setup()
     const user = userEvent.setup()
-    renderApp('/items/new')
+    renderApp('/items/add')
 
-    await user.type(await screen.findByLabelText('이름'), '두부')
-    await user.selectOptions(screen.getByLabelText('카테고리'), 'TOFU_BEAN')
-    await user.click(screen.getByRole('button', { name: '등록' }))
+    await user.click(await screen.findByRole('button', { name: '양파 자세히 정하기' }))
+    const sheet = await screen.findByRole('dialog', { name: '양파' })
+    expect(within(sheet).getByRole('radio', { name: '실온' })).toHaveAttribute('aria-checked', 'true')
+    expect(await within(sheet).findByText(/두부 추천: 실온에 두면 30일쯤 괜찮아요/)).toBeInTheDocument()
+    expect(within(sheet).getByRole('button', { name: '유통기한 1월 1일 (금) 두부 추천' })).toBeInTheDocument()
 
-    await screen.findByText(EMPTY_LINE)
-    expect(body).toEqual({ name: '두부', category: 'TOFU_BEAN', quantity: 1, unit: 'PIECE', location: 'FRIDGE' })
+    // 달력에서 다른 날을 고르면 그 날짜로, "추천대로"를 누르면 다시 추정 날짜로
+    await user.click(within(sheet).getByRole('button', { name: /^유통기한/ }))
+    await user.click(within(sheet).getByRole('button', { name: '이전 달' }))
+    await user.click(within(sheet).getByRole('button', { name: '12월 20일' }))
+    expect(within(sheet).getByRole('button', { name: '유통기한 12월 20일 (일)' })).toBeInTheDocument()
+    expect(within(sheet).getByText('실온에 두면 30일쯤 괜찮아요')).toBeInTheDocument()
+    await user.click(within(sheet).getByRole('button', { name: '추천대로' }))
+    expect(within(sheet).getByRole('button', { name: '유통기한 1월 1일 (금) 두부 추천' })).toBeInTheDocument()
+
+    await user.click(within(sheet).getByRole('button', { name: /^유통기한/ }))
+    await user.click(within(sheet).getByRole('button', { name: '이전 달' }))
+    await user.click(within(sheet).getByRole('button', { name: '12월 20일' }))
+    await user.click(within(sheet).getByRole('button', { name: '양 늘리기' }))
+    await user.click(within(sheet).getByRole('button', { name: '담기' }))
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('실온 · 2개 · 12월 20일까지')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '1개 담기' }))
+    await screen.findByRole('heading', { name: '냉장고에 1개 쏙 넣었어요' })
+    expect(sent.bulk).toEqual({
+      items: [{ name: '양파', category: 'VEGETABLE', unit: 'PIECE', location: 'PANTRY', quantity: 2, expiresOn: '2026-12-20' }],
+    })
+  })
+
+  it('추정 날짜를 그대로 두면 유통기한을 보내지 않아 서버가 같은 규칙으로 정한다', async () => {
+    const sent = setup()
+    const user = userEvent.setup()
+    renderApp('/items/add')
+
+    await user.click(await screen.findByRole('button', { name: '두부 자세히 정하기' }))
+    const sheet = await screen.findByRole('dialog', { name: '두부' })
+    expect(await within(sheet).findByText(/두부 추천: 냉장에 두면 5일쯤 괜찮아요/)).toBeInTheDocument()
+    await user.click(within(sheet).getByRole('button', { name: '담기' }))
+    await user.click(screen.getByRole('button', { name: '1개 담기' }))
+
+    await screen.findByRole('heading', { name: '냉장고에 1개 쏙 넣었어요' })
+    expect(sent.bulk).toEqual({ items: [{ name: '두부', category: 'TOFU_BEAN', unit: 'PIECE', location: 'FRIDGE', quantity: 1 }] })
+  })
+
+  it('냉장고에 있던 같은 재료와 합쳐지면 이번에 담은 양과 모두 몇 개인지 따로 보여 준다', async () => {
+    setup()
+    server.use(
+      http.post('/api/items/bulk', () =>
+        HttpResponse.json([item({ id: 31, name: '두부', category: 'TOFU_BEAN', quantity: 2, expiresOn: '2026-12-08' })], { status: 201 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderApp('/items/add')
+
+    await user.click(await screen.findByRole('button', { name: '두부 담기' }))
+    await user.click(screen.getByRole('button', { name: '1개 담기' }))
+
+    await screen.findByRole('heading', { name: '냉장고에 1개 쏙 넣었어요' })
+    expect(screen.getByText(/1개 더해 모두 2개/)).toBeInTheDocument()
+  })
+
+  it('직접 입력한 이름은 같은 이름 재료의 카테고리를 고르고, 직접 고른 카테고리는 바꾸지 않는다', async () => {
+    const sent = setup()
+    const user = userEvent.setup()
+    renderApp('/items/add')
+
+    await user.type(await screen.findByLabelText('재료 이름'), '할머니 장아찌')
+    await user.click(screen.getByRole('button', { name: '‘할머니 장아찌’ 직접 입력' }))
+    const sheet = await screen.findByRole('dialog', { name: '할머니 장아찌' })
+    expect(within(sheet).getByLabelText('카테고리')).toHaveValue('VEGETABLE')
+
+    await user.click(within(sheet).getByRole('button', { name: '이름 고치기' }))
+    const name = within(sheet).getByLabelText('이름')
+    await user.clear(name)
+    await user.type(name, '고등어')
+    await waitFor(() => expect(within(sheet).getByLabelText('카테고리')).toHaveValue('SEAFOOD'))
+    expect(within(sheet).getByText('재료 이름을 보고 골랐어요. 다르면 바꿔 주세요.')).toBeInTheDocument()
+
+    await user.selectOptions(within(sheet).getByLabelText('카테고리'), 'PROCESSED')
+    await user.click(within(sheet).getByRole('button', { name: '이름 고치기' }))
+    await user.clear(within(sheet).getByLabelText('이름'))
+    await user.type(within(sheet).getByLabelText('이름'), '돼지 삼겹살')
+    expect(within(sheet).getByLabelText('카테고리')).toHaveValue('PROCESSED')
+    await user.click(within(sheet).getByRole('button', { name: '담기' }))
+    await user.click(screen.getByRole('button', { name: '1개 담기' }))
+
+    await screen.findByRole('heading', { name: '냉장고에 1개 쏙 넣었어요' })
+    expect(sent.bulk).toEqual({ items: [{ name: '돼지 삼겹살', category: 'PROCESSED', unit: 'PIECE', location: 'FRIDGE', quantity: 1 }] })
   })
 })
 
 describe('냉장고 화면', () => {
+  it('목록 손잡이를 끝까지 올리면 전체 화면, 다시 누르면 원래 크기로 돌아간다', async () => {
+    server.use(signedIn(), http.get('/api/me', () => HttpResponse.json(me())), http.get('/api/items', () => HttpResponse.json([item()])))
+    const user = userEvent.setup()
+    renderApp('/')
+
+    await user.click(await screen.findByRole('button', { name: '냉장고 열기' }))
+    const list = await screen.findByRole('region', { name: '냉장고 목록' })
+    expect(list).toHaveStyle({ height: '64dvh' })
+
+    const handle = within(list).getByRole('button', { name: '목록 크게 보기' })
+    await user.pointer([
+      { keys: '[MouseLeft>]', target: handle, coords: { clientY: 400 } },
+      { target: handle, coords: { clientY: 200 } },
+      { keys: '[/MouseLeft]', target: handle, coords: { clientY: 200 } },
+    ])
+    expect(list).toHaveStyle({ height: '100dvh' })
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    await user.click(within(list).getByRole('button', { name: '목록 작게 보기' }))
+    expect(list).toHaveStyle({ height: '64dvh' })
+    // 전체 화면으로 올리면 두부가 사라지고, 내리면 목록 뒤에서 다시 올라와 말풍선을 보인다
+    expect(await screen.findByRole('status')).toBeInTheDocument()
+  })
+
   it('곧 먹어야 할 재료를 두부가 알려 주고, 열면 보관 위치별 목록을 보여준다', async () => {
     server.use(
       signedIn(),
@@ -262,5 +447,171 @@ describe('가족 초대 링크', () => {
 
     expect(await screen.findByLabelText('초대 코드')).toHaveValue('ABCD2345')
     expect(screen.getByText(/초대 링크의 코드를 넣어 두었어요/)).toBeInTheDocument()
+  })
+})
+
+describe('재료 담기', () => {
+  const receipt = (overrides: Partial<Receipt> = {}): Receipt => ({
+    id: 7,
+    status: 'PARSED',
+    failureReason: null,
+    storeName: '동네마트',
+    purchasedOn: '2026-12-01',
+    totalAmount: 8790,
+    itemsTotal: 8790,
+    totalMismatch: false,
+    items: [
+      { id: 1, rawName: '국산콩두부 300g', name: '두부', category: 'TOFU_BEAN', quantity: 1, unit: 'PIECE', unitPrice: null, amount: 2500, excluded: false },
+      { id: 2, rawName: '서울우유 1L', name: '우유', category: 'DAIRY', quantity: 2, unit: 'PIECE', unitPrice: 2900, amount: 5800, excluded: false },
+      { id: 3, rawName: '종량제봉투', name: '종량제봉투', category: 'ETC', quantity: 1, unit: 'PIECE', unitPrice: null, amount: 490, excluded: true },
+    ],
+    editedAt: null,
+    version: 0,
+    createdAt: '2026-12-02T10:00:00Z',
+    ...overrides,
+  })
+  const base = () => [signedIn(), expiryEstimate(), http.get('/api/me', () => HttpResponse.json(me())), http.get('/api/items', () => HttpResponse.json([]))]
+
+  it('여러 재료를 골라 한 번에 담고, 담은 날 기준 유통기한을 보여 주며 수정할 수 있다', async () => {
+    let bulk: unknown = null
+    let patch: unknown = null
+    server.use(
+      ...base(),
+      http.post('/api/items/bulk', async ({ request }) => {
+        bulk = await request.json()
+        return HttpResponse.json(
+          [
+            item({ id: 21, name: '대파', category: 'VEGETABLE', unit: 'BUNCH', expiresOn: '2026-12-09', expiresOnEstimated: true }),
+            item({ id: 22, name: '양파', category: 'VEGETABLE', location: 'PANTRY', expiresOn: '2027-01-01', expiresOnEstimated: true }),
+          ],
+          { status: 201 },
+        )
+      }),
+      http.patch('/api/items/22', async ({ request }) => {
+        patch = await request.json()
+        return HttpResponse.json(
+          item({ id: 22, name: '양파', category: 'VEGETABLE', location: 'PANTRY', expiresOn: '2026-12-20', expiresOnEstimated: false, version: 1 }),
+        )
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/')
+
+    await user.click(await screen.findByRole('button', { name: '재료 담기' }))
+    await user.type(await screen.findByLabelText('재료 이름'), '대파')
+    await user.click(screen.getByRole('button', { name: '대파 담기' }))
+    await user.clear(screen.getByLabelText('재료 이름'))
+    await user.click(screen.getByRole('button', { name: '양파 담기' }))
+    expect(screen.getByRole('button', { name: '양파 담기' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: '2개 담기' }))
+
+    expect(await screen.findByRole('heading', { name: '냉장고에 2개 쏙 넣었어요' })).toBeInTheDocument()
+    expect(bulk).toEqual({
+      items: [
+        { name: '대파', category: 'VEGETABLE', unit: 'BUNCH', location: 'FRIDGE', quantity: 1 },
+        { name: '양파', category: 'VEGETABLE', unit: 'PIECE', location: 'PANTRY', quantity: 1 },
+      ],
+    })
+    const list = screen.getByRole('list', { name: '담은 재료' })
+    expect(within(list).getByText('냉장 · 1묶음 · 12월 9일까지')).toBeInTheDocument()
+    expect(within(list).getByText('실온 · 1개 · 1월 1일까지')).toBeInTheDocument()
+    expect(within(list).getAllByText('두부 추천')).toHaveLength(2)
+
+    await user.click(screen.getByRole('button', { name: '양파 수정' }))
+    const sheet = await screen.findByRole('dialog', { name: '양파' })
+    await user.click(within(sheet).getByRole('button', { name: /^유통기한/ }))
+    await user.click(within(sheet).getByRole('button', { name: '이전 달' }))
+    await user.click(within(sheet).getByRole('button', { name: '12월 20일' }))
+    await user.click(within(sheet).getByRole('button', { name: '저장' }))
+
+    expect(await within(list).findByText('실온 · 1개 · 12월 20일까지')).toBeInTheDocument()
+    expect(within(list).getAllByText('두부 추천')).toHaveLength(1)
+    expect(patch).toEqual({ version: 0, expiresOn: '2026-12-20' })
+    await user.click(screen.getByRole('link', { name: '완료' }))
+    await screen.findByText(EMPTY_LINE)
+  })
+
+  it('흔한 재료 목록에 없는 재료도 공공데이터 목록에서 찾고, 다른 이름으로도 찾는다', async () => {
+    server.use(...base())
+    const user = userEvent.setup()
+    renderApp('/items/add')
+
+    await user.type(await screen.findByLabelText('재료 이름'), '큰느타리')
+
+    expect(await screen.findByRole('button', { name: '새송이버섯 담기' })).toBeInTheDocument()
+    expect(screen.getByText('채소 · 큰느타리버섯')).toBeInTheDocument()
+
+    await user.clear(screen.getByLabelText('재료 이름'))
+    await user.type(screen.getByLabelText('재료 이름'), '깻잎')
+    expect(await screen.findByRole('button', { name: '깻잎 담기' })).toBeInTheDocument()
+  })
+
+  it('사진을 고르면 영수증을 올리고, 읽는 동안 기다렸다가 읽은 품목을 보여 준다', async () => {
+    let uploaded: File | null = null
+    let reads = 0
+    server.use(
+      ...base(),
+      http.post('/api/receipts', async ({ request }) => {
+        uploaded = (await request.formData()).get('image') as File
+        return HttpResponse.json({ id: 7, status: 'UPLOADED' }, { status: 202 })
+      }),
+      http.get('/api/receipts/7', () => {
+        reads += 1
+        return HttpResponse.json(reads === 1 ? receipt({ status: 'PARSING', items: [] }) : receipt())
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/items/add')
+
+    await user.click(await screen.findByRole('button', { name: /사진으로 한 번에 담기/ }))
+    const dialog = await screen.findByRole('dialog', { name: '장 본 재료, 사진 한 장이면 끝' })
+    await user.upload(within(dialog).getByLabelText('앨범에서 고르기'), new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' }))
+
+    expect(await screen.findByText('두부가 영수증을 읽고 있어요')).toBeInTheDocument()
+    const list = await screen.findByRole('list', { name: '읽은 품목' }, { timeout: 4000 })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3)
+    expect(within(list).getByText('재고 제외')).toBeInTheDocument()
+    expect(screen.getByText(/재료 2개/)).toBeInTheDocument()
+    // 테스트 환경(jsdom → Node fetch)에서는 파일 이름이 'blob'으로 바뀌어 내용과 형식만 본다
+    expect(await uploaded!.text()).toBe('jpeg')
+    expect(uploaded!.type).toBe('image/jpeg')
+  })
+
+  it('이미 올린 영수증이면 그때 읽은 결과로 보낸다', async () => {
+    server.use(
+      ...base(),
+      http.post('/api/receipts', () => problem(409, 'DUPLICATE_RECEIPT', { receiptId: 7 })),
+      http.get('/api/receipts/7', () => HttpResponse.json(receipt())),
+    )
+    const user = userEvent.setup()
+    renderApp('/items/add')
+
+    await user.click(await screen.findByRole('button', { name: /사진으로 한 번에 담기/ }))
+    await user.upload(await screen.findByLabelText('사진 찍기'), new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' }))
+
+    expect(await screen.findByText(/이미 올린 영수증이에요/)).toBeInTheDocument()
+    expect(await screen.findByRole('list', { name: '읽은 품목' })).toBeInTheDocument()
+  })
+
+  it('읽지 못한 영수증은 이유를 알려 주고 다시 읽기를 요청한다', async () => {
+    let retried = false
+    server.use(
+      ...base(),
+      http.get('/api/receipts/7', () =>
+        HttpResponse.json(retried ? receipt({ status: 'PARSING', items: [] }) : receipt({ status: 'FAILED', failureReason: 'NO_ITEMS', items: [] })),
+      ),
+      http.post('/api/receipts/7/retry', () => {
+        retried = true
+        return HttpResponse.json({ id: 7, status: 'UPLOADED' }, { status: 202 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/receipts/7')
+
+    expect(await screen.findByText(/품목을 찾지 못했어요/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '다시 읽기' }))
+
+    expect(await screen.findByText('두부가 영수증을 읽고 있어요')).toBeInTheDocument()
+    expect(retried).toBe(true)
   })
 })

@@ -21,6 +21,11 @@ public interface InventoryItemRepository
 
 	Optional<InventoryItem> findByIdAndHouseholdIdAndStatusNot(Long id, Long householdId, ItemStatus status);
 
+	/** 이름·분류·단위·보관 위치·유통기한이 모두 같은 남은 재고. 또 담을 때 양을 합친다 */
+	Optional<InventoryItem> findFirstByHouseholdIdAndStatusAndNameAndCategoryAndUnitAndLocationAndExpiresOnOrderById(
+			Long householdId, ItemStatus status, String name, ItemCategory category, QuantityUnit unit,
+			StorageLocation location, LocalDate expiresOn);
+
 	default List<InventoryItem> search(Long householdId, ItemStatus status, StorageLocation location,
 			LocalDate expiresOnOrBefore) {
 		Specification<InventoryItem> spec = (root, query, cb) -> cb.and(
