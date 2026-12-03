@@ -149,7 +149,7 @@ public class ReceiptService {
 			.orElseThrow(() -> ApiException.notFound("RECEIPT_NOT_FOUND", "영수증을 찾을 수 없습니다."));
 		boolean confirmed;
 		try {
-			confirmed = receipt.confirm(version, userId, clock.instant());
+			confirmed = receipt.confirm(version, userId, clock.instant(), TimeConfig.today(clock));
 		}
 		catch (VersionConflictException ex) {
 			throw ApiException.conflict("VERSION_CONFLICT", "다른 곳에서 먼저 바뀌었습니다. 최신 내용을 확인해 주세요.")

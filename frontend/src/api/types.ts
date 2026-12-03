@@ -112,6 +112,20 @@ export interface ReceiptAccepted {
   status: ReceiptStatus
 }
 
+/** GET /api/spending?month=: 확정한 영수증 기준 한 달 식비 (backend MonthlySpending) */
+export interface MonthlySpending {
+  /** 예: 2026-12 */
+  month: string
+  /** 영수증 합계의 합 (할인 반영) */
+  total: number
+  previousTotal: number
+  /** 전월 대비 증감률(%). 전월 지출이 없으면 null */
+  changePercent: number | null
+  /** 품목 금액을 분류별로 더한 값, 큰 것부터. 할인 때문에 합이 total과 다를 수 있다 */
+  categories: { category: ItemCategory; amount: number }[]
+  receipts: { id: number; storeName: string | null; purchasedOn: string; amount: number }[]
+}
+
 /** RFC 9457 ProblemDetail + 고정 code (ADR 0007) */
 export interface Problem {
   status: number

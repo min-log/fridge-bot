@@ -678,3 +678,48 @@ describe('재료 담기', () => {
     expect(retried).toBe(true)
   })
 })
+
+describe('식비 통계', () => {
+  it('이번 달 식비를 전월과 비교하고 분류별로 보여 주며, 이전 달로 넘길 수 있다', async () => {
+    const months: string[] = []
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/spending', ({ request }) => {
+        const month = new URL(request.url).searchParams.get('month') ?? ''
+        months.push(month)
+        if (months.length > 1) {
+          return HttpResponse.json({ month, total: 0, previousTotal: 0, changePercent: null, categories: [], receipts: [] })
+        }
+        return HttpResponse.json({
+          month,
+          total: 7300,
+          previousTotal: 5000,
+          changePercent: 46,
+          categories: [
+            { category: 'TOFU_BEAN', amount: 4000 },
+            { category: 'DAIRY', amount: 2800 },
+            { category: 'ETC', amount: 500 },
+          ],
+          receipts: [{ id: 7, storeName: '동네마트', purchasedOn: '2026-12-01', amount: 7300 }],
+        })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/spending')
+
+    const total = await screen.findByRole('region', { name: '합계' })
+    expect(within(total).getByText('7,300원')).toBeInTheDocument()
+    expect(within(total).getByText('지난달보다 2,300원(46%) 더 썼어요')).toBeInTheDocument()
+    const categories = screen.getByRole('region', { name: '분류별 금액' })
+    expect(within(categories).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['두부·콩4,000원55%', '유제품2,800원38%', '기타500원7%'])
+    expect(screen.getByRole('link', { name: /동네마트/ })).toHaveAttribute('href', '/receipts/7')
+    expect(screen.getByRole('button', { name: '다음 달' })).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: '이전 달' }))
+
+    expect(await screen.findByText('이 달에 기록한 식비가 없어요')).toBeInTheDocument()
+    expect(months[1]).not.toEqual(months[0])
+    expect(months[0]).toMatch(/^\d{4}-\d{2}$/)
+  })
+})

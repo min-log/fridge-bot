@@ -1,6 +1,7 @@
 package com.fridgebot.receipt;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,5 +28,13 @@ public interface ReceiptRepository extends JpaRepository<Receipt, Long> {
 	List<Receipt> findCreatedBetween(Long householdId, Instant from, Instant to);
 
 	List<Receipt> findByCreatedAtBeforeAndImagePathIsNotNull(Instant before);
+
+	/** 식비 통계: 가구의 영수증 중 구매일이 [from, to)인 것과 품목. 최근 것부터 */
+	@Query("""
+			select distinct r from Receipt r left join fetch r.items
+			where r.householdId = :householdId and r.status = :status
+			  and r.purchasedOn >= :from and r.purchasedOn < :to
+			order by r.purchasedOn desc, r.id desc""")
+	List<Receipt> findWithItemsPurchasedBetween(Long householdId, ReceiptStatus status, LocalDate from, LocalDate to);
 
 }

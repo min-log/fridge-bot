@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { useHousehold, useMe, useRegenerateInviteCode } from '../api/queries'
 import { useAuth } from '../auth/useAuth'
 import { Button, ErrorText } from '../components/ui'
@@ -88,6 +89,11 @@ export default function SettingsSheet({ onClose }: { onClose: () => void }) {
             </>
           )}
         </section>
+
+        <Link to="/spending" className="flex min-h-[54px] items-center rounded-2xl bg-white px-4 font-semibold">
+          <span className="flex-1">식비 통계</span>
+          <span aria-hidden="true" className="text-[#8a8a85]">›</span>
+        </Link>
 
         <section className="overflow-hidden rounded-2xl bg-white">
           {['임박 알림', '기본 보관 기간', '가구 나가기'].map((label) => (

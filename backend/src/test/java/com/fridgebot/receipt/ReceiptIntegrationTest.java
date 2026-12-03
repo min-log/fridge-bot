@@ -378,6 +378,40 @@ class ReceiptIntegrationTest extends IntegrationTestSupport {
 		assertThat(confirmed).bodyJson().extractingPath("$.items").asArray().isEmpty();
 	}
 
+	@Test
+	void spendingCountsConfirmedReceiptsByPurchaseMonth() {
+		String november = confirmedReceipt();
+		jdbc.update("update receipts set purchased_on = date '2026-11-20', total_amount = 5000 where id = ?",
+				Long.valueOf(november));
+		confirmedReceipt();
+		String notConfirmed = idOf(upload(owner, jpeg()));
+		awaitStatus(owner, notConfirmed, "PARSED");
+
+		MvcTestResult december = get(owner, "/api/spending?month=2026-12");
+
+		assertThat(december).hasStatus(HttpStatus.OK);
+		assertThat(december).bodyJson().extractingPath("$.month").isEqualTo("2026-12");
+		assertThat(december).bodyJson().extractingPath("$.total").as("확정한 영수증만").isEqualTo(7300.0);
+		assertThat(december).bodyJson().extractingPath("$.previousTotal").isEqualTo(5000.0);
+		assertThat(december).bodyJson().extractingPath("$.changePercent").isEqualTo(46);
+		assertThat(december).bodyJson().extractingPath("$.categories[*].category").asArray()
+			.containsExactly("TOFU_BEAN", "DAIRY", "ETC");
+		assertThat(december).bodyJson().extractingPath("$.receipts[*].storeName").asArray().containsExactly("동네마트");
+
+		Long stranger = newUser("남");
+		householdService.create(stranger, "남의 냉장고");
+		assertThat(get(stranger, "/api/spending?month=2026-12")).bodyJson().extractingPath("$.receipts").asArray().isEmpty();
+	}
+
+	/** 기본 영수증(2026-12-01, 합계 7300)을 올려 재료 없이 확정한다 */
+	String confirmedReceipt() {
+		String id = idOf(upload(owner, jpeg()));
+		int version = JsonPath.read(body(awaitStatus(owner, id, "PARSED")), "$.version");
+		assertThat(post(owner, "/api/receipts/" + id + "/confirm", """
+				{"version":%d,"items":[]}""".formatted(version))).hasStatus(HttpStatus.OK);
+		return id;
+	}
+
 	static String editBody(long version) {
 		return """
 				{"version":%d,"storeName":"동네마트","purchasedOn":"2026-12-01","totalAmount":7300,
