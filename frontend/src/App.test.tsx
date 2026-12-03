@@ -466,7 +466,8 @@ describe('재료 담기', () => {
       { id: 3, rawName: '종량제봉투', name: '종량제봉투', category: 'ETC', quantity: 1, unit: 'PIECE', unitPrice: null, amount: 490, excluded: true },
     ],
     editedAt: null,
-    version: 0,
+    version: 3,
+    confirmedAt: null,
     createdAt: '2026-12-02T10:00:00Z',
     ...overrides,
   })
@@ -572,7 +573,8 @@ describe('재료 담기', () => {
     const list = await screen.findByRole('list', { name: '읽은 품목' }, { timeout: 4000 })
     expect(within(list).getAllByRole('listitem')).toHaveLength(3)
     expect(within(list).getByText('재고 제외')).toBeInTheDocument()
-    expect(screen.getByText(/재료 2개/)).toBeInTheDocument()
+    expect(screen.getByText(/동네마트/).nextElementSibling).toHaveTextContent('재료 2개')
+    expect(screen.getByRole('button', { name: '재료 2개 냉장고에 넣기' })).toBeEnabled()
     // 테스트 환경(jsdom → Node fetch)에서는 파일 이름이 'blob'으로 바뀌고, Node 24에서는 파일 내용도 비어서 전달돼
     // 필드 이름과 형식만 본다
     expect(uploaded).toContain('name="image"')
@@ -593,6 +595,65 @@ describe('재료 담기', () => {
 
     expect(await screen.findByText(/이미 올린 영수증이에요/)).toBeInTheDocument()
     expect(await screen.findByRole('list', { name: '읽은 품목' })).toBeInTheDocument()
+  })
+
+  it('읽은 재료를 담기 목록으로 가져와 고친 뒤 확정한다', async () => {
+    let confirmBody: unknown = null
+    server.use(
+      ...base(),
+      http.get('/api/receipts/7', () => HttpResponse.json(receipt())),
+      http.post('/api/receipts/7/confirm', async ({ request }) => {
+        confirmBody = await request.json()
+        return HttpResponse.json({
+          receipt: receipt({ status: 'CONFIRMED', confirmedAt: '2026-12-03T10:00:00Z' }),
+          items: [item({ id: 31, name: '우유', category: 'DAIRY', quantity: 3, purchasedOn: '2026-12-01', expiresOn: '2026-12-08', expiresOnEstimated: true })],
+        })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/receipts/7')
+
+    await user.click(await screen.findByRole('button', { name: '재료 2개 냉장고에 넣기' }))
+
+    const section = await screen.findByRole('region', { name: '영수증에서 읽은 재료 · 동네마트' })
+    expect(within(section).getByRole('button', { name: '두부 담기' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(section).getByText('냉장 · 2개')).toBeInTheDocument()
+    expect(within(section).queryByText('종량제봉투')).not.toBeInTheDocument()
+
+    // 두부는 빼고, 우유는 시트에서 양을 고친다
+    await user.click(within(section).getByRole('button', { name: '두부 담기' }))
+    await user.click(within(section).getByRole('button', { name: '우유 자세히 정하기' }))
+    const sheet = await screen.findByRole('dialog', { name: '우유' })
+    await user.click(within(sheet).getByRole('button', { name: '양 늘리기' }))
+    await user.click(within(sheet).getByRole('button', { name: '바꾸기' }))
+    await user.click(screen.getByRole('button', { name: '1개 담기' }))
+
+    expect(await screen.findByRole('heading', { name: '냉장고에 1개 쏙 넣었어요' })).toBeInTheDocument()
+    expect(confirmBody).toEqual({
+      version: 3,
+      items: [{ name: '우유', category: 'DAIRY', unit: 'PIECE', location: 'FRIDGE', quantity: 3 }],
+    })
+  })
+
+  it('넣을 재료가 없는 영수증은 지출로만 확정한다', async () => {
+    let confirmBody: unknown = null
+    const onlyBag = receipt({ items: [receipt().items[2]] })
+    server.use(
+      ...base(),
+      http.get('/api/receipts/7', () => HttpResponse.json(onlyBag)),
+      http.post('/api/receipts/7/confirm', async ({ request }) => {
+        confirmBody = await request.json()
+        return HttpResponse.json({ receipt: { ...onlyBag, status: 'CONFIRMED', confirmedAt: '2026-12-03T10:00:00Z' }, items: [] })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/receipts/7')
+
+    await user.click(await screen.findByRole('button', { name: '지출로만 기록하기' }))
+
+    expect(await screen.findByText('냉장고에 넣고 지출로 기록한 영수증이에요')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '지출로만 기록하기' })).not.toBeInTheDocument()
+    expect(confirmBody).toEqual({ version: 3, items: [] })
   })
 
   it('읽지 못한 영수증은 이유를 알려 주고 다시 읽기를 요청한다', async () => {

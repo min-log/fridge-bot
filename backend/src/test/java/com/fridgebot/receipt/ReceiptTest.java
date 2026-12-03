@@ -94,4 +94,30 @@ class ReceiptTest {
 		assertThat(receipt.getFailureReason()).isNull();
 	}
 
+	@Test
+	void confirmOnlyOnceAfterRecognitionWithCurrentVersion() {
+		Receipt receipt = receipt();
+		assertThatThrownBy(() -> receipt.confirm(0L, 2L, NOW)).as("인식 전")
+			.isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.getCode()).isEqualTo("RECEIPT_NOT_CONFIRMABLE"));
+		receipt.startParsing();
+		receipt.failed("NO_ITEMS");
+		assertThatThrownBy(() -> receipt.confirm(0L, 2L, NOW)).as("인식 실패")
+			.isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.getCode()).isEqualTo("RECEIPT_NOT_CONFIRMABLE"));
+
+		receipt.edit(0L, "마트", null, null, List.of(line("두부", "2500")), NOW);
+		assertThatThrownBy(() -> receipt.confirm(1L, 2L, NOW)).as("화면이 본 것과 다른 version")
+			.isInstanceOf(VersionConflictException.class);
+
+		assertThat(receipt.confirm(0L, 2L, NOW)).isTrue();
+		assertThat(receipt.getStatus()).isEqualTo(ReceiptStatus.CONFIRMED);
+		assertThat(receipt.getConfirmedAt()).isEqualTo(NOW);
+		assertThat(receipt.getConfirmedBy()).isEqualTo(2L);
+
+		assertThat(receipt.confirm(0L, 3L, NOW.plusSeconds(5))).as("다시 확정해도 바뀌지 않음").isFalse();
+		assertThat(receipt.getConfirmedBy()).isEqualTo(2L);
+		assertThat(receipt.canRetry(NOW)).isFalse();
+		assertThatThrownBy(() -> receipt.edit(0L, null, null, null, List.of(line("a", "1")), NOW)).as("확정 뒤에는 고칠 수 없음")
+			.isInstanceOfSatisfying(ApiException.class, ex -> assertThat(ex.getCode()).isEqualTo("RECEIPT_NOT_EDITABLE"));
+	}
+
 }

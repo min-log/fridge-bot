@@ -1,7 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type {
-  DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, NewItem, Receipt, ReceiptAccepted, StorageLocation,
+  ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, NewItem, Receipt, ReceiptAccepted, ReceiptConfirmed,
+  StorageLocation,
 } from './types'
 
 export const keys = {
@@ -116,6 +117,17 @@ export const useUploadReceipt = () =>
       return api<ReceiptAccepted>('POST', '/api/receipts', form)
     },
   })
+
+/** 확정: 고른 재료를 재고에 담고 영수증을 지출로 잡는다 (한 번만, 다시 보내도 결과가 같다) */
+export function useConfirmReceipt() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, version, items }: { id: number; version: number; items: ConfirmItem[] }) =>
+      api<ReceiptConfirmed>('POST', `/api/receipts/${id}/confirm`, { version, items }),
+    onSuccess: (confirmed) => qc.setQueryData(keys.receipt(confirmed.receipt.id), confirmed.receipt),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.allItems }),
+  })
+}
 
 export function useRetryReceipt(id: number) {
   const qc = useQueryClient()

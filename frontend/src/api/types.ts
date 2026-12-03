@@ -79,6 +79,8 @@ export interface Receipt {
   items: ReceiptItem[]
   editedAt: string | null
   version: number
+  /** 확정한 시각. 있으면 재고·지출에 반영된 영수증 */
+  confirmedAt: string | null
   createdAt: string
 }
 
@@ -93,6 +95,15 @@ export interface ReceiptItem {
   amount: number
   /** true: 봉투·생활용품 등 재고에 넣지 않을 품목 */
   excluded: boolean
+}
+
+/** 확정할 때 담는 재료 (화면에서 고친 최종값). 구매일은 서버가 영수증 날짜로 정한다 */
+export type ConfirmItem = Omit<NewItem, 'purchasedOn'>
+
+/** POST /api/receipts/{id}/confirm: 확정한 영수증과 담은 재고. 다시 호출하면 같은 재고의 지금 상태 */
+export interface ReceiptConfirmed {
+  receipt: Receipt
+  items: InventoryItem[]
 }
 
 /** 업로드·다시 시도 응답 (202) */

@@ -280,6 +280,104 @@ class ReceiptIntegrationTest extends IntegrationTestSupport {
 		assertThat(get(owner, "/api/receipts/" + id)).bodyJson().extractingPath("$.items").asArray().hasSize(3);
 	}
 
+	@Test
+	void confirmAddsItemsWithReceiptDateOnceAndKeepsLink() {
+		String id = idOf(upload(owner, jpeg()));
+		int version = JsonPath.read(body(awaitStatus(owner, id, "PARSED")), "$.version");
+		String confirm = """
+				{"version":%d,"items":[
+				  {"name":"우유","category":"DAIRY","quantity":2,"unit":"PIECE","location":"FRIDGE"},
+				  {"name":"두부","category":"TOFU_BEAN","quantity":1,"unit":"PIECE","location":"FREEZER","expiresOn":"2027-01-15"}
+				]}""".formatted(version);
+
+		MvcTestResult confirmed = post(owner, "/api/receipts/" + id + "/confirm", confirm);
+
+		assertThat(confirmed).hasStatus(HttpStatus.OK);
+		assertThat(confirmed).bodyJson().extractingPath("$.receipt.status").isEqualTo("CONFIRMED");
+		assertThat(confirmed).bodyJson().extractingPath("$.receipt.confirmedAt").isNotNull();
+		assertThat(confirmed).bodyJson().extractingPath("$.items[*].name").asArray().containsExactly("우유", "두부");
+		assertThat(confirmed).bodyJson().extractingPath("$.items[*].purchasedOn").asArray()
+			.containsOnly("2026-12-01");
+		// 우유: 영수증 구매일(12/1) + 유제품 냉장 7일. 두부: 직접 고른 날짜
+		assertThat(confirmed).bodyJson().extractingPath("$.items[0].expiresOn").isEqualTo("2026-12-08");
+		assertThat(confirmed).bodyJson().extractingPath("$.items[1].expiresOn").isEqualTo("2027-01-15");
+		assertThat(jdbc.queryForObject("select count(*) from inventory_events where receipt_id = ?", Integer.class,
+				Long.valueOf(id))).isEqualTo(2);
+
+		MvcTestResult again = post(owner, "/api/receipts/" + id + "/confirm", confirm);
+		assertThat(again).as("다시 확정해도 결과가 같고 재고는 늘지 않는다").hasStatus(HttpStatus.OK);
+		assertThat(again).bodyJson().extractingPath("$.items[*].quantity").asArray().containsExactly(2.0, 1.0);
+		assertThat(get(owner, "/api/items")).bodyJson().extractingPath("$").asArray().hasSize(2);
+
+		assertThat(put(owner, "/api/receipts/" + id + "/items", editBody(version + 1))).as("확정 뒤에는 고칠 수 없음")
+			.hasStatus(HttpStatus.CONFLICT);
+	}
+
+	@Test
+	void confirmMergedIntoExistingItemStillRemembersReceipt() {
+		assertThat(post(owner, "/api/items", """
+				{"name":"우유","category":"DAIRY","quantity":1,"unit":"PIECE","location":"FRIDGE",
+				 "purchasedOn":"2026-12-01"}""")).hasStatus(HttpStatus.CREATED);
+		String id = idOf(upload(owner, jpeg()));
+		int version = JsonPath.read(body(awaitStatus(owner, id, "PARSED")), "$.version");
+		String confirm = """
+				{"version":%d,"items":[{"name":"우유","category":"DAIRY","quantity":2,"unit":"PIECE","location":"FRIDGE"}]}"""
+			.formatted(version);
+
+		assertThat(post(owner, "/api/receipts/" + id + "/confirm", confirm)).bodyJson()
+			.extractingPath("$.items[0].quantity")
+			.isEqualTo(3.0);
+		assertThat(post(owner, "/api/receipts/" + id + "/confirm", confirm)).as("합쳐진 재고도 다시 돌려준다")
+			.bodyJson()
+			.extractingPath("$.items[0].quantity")
+			.isEqualTo(3.0);
+		assertThat(get(owner, "/api/items")).bodyJson().extractingPath("$").asArray().hasSize(1);
+	}
+
+	@Test
+	void confirmRejectsStaleVersionUnparsedOtherHouseholdAndRollsBackOnBadItem() {
+		String id = idOf(upload(owner, jpeg()));
+		int version = JsonPath.read(body(awaitStatus(owner, id, "PARSED")), "$.version");
+		assertThat(put(owner, "/api/receipts/" + id + "/items", editBody(version))).hasStatus(HttpStatus.OK);
+
+		MvcTestResult stale = post(owner, "/api/receipts/" + id + "/confirm", """
+				{"version":%d,"items":[]}""".formatted(version));
+		assertThat(stale).hasStatus(HttpStatus.CONFLICT);
+		assertThat(stale).bodyJson().extractingPath("$.code").isEqualTo("VERSION_CONFLICT");
+		assertThat(stale).bodyJson().extractingPath("$.current.version").isEqualTo(version + 1);
+
+		Long stranger = newUser("남");
+		householdService.create(stranger, "남의 냉장고");
+		assertThat(post(stranger, "/api/receipts/" + id + "/confirm", """
+				{"version":%d,"items":[]}""".formatted(version + 1))).hasStatus(HttpStatus.NOT_FOUND);
+
+		// 재고 하나가 잘못되면(오늘 이후 구매일) 영수증도 확정되지 않는다
+		jdbc.update("update receipts set purchased_on = current_date + 3 where id = ?", Long.valueOf(id));
+		assertThat(post(owner, "/api/receipts/" + id + "/confirm", """
+				{"version":%d,"items":[{"name":"우유","category":"DAIRY","quantity":1,"unit":"PIECE","location":"FRIDGE"}]}"""
+			.formatted(version + 1))).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(get(owner, "/api/receipts/" + id)).bodyJson().extractingPath("$.status").isEqualTo("PARSED");
+		assertThat(get(owner, "/api/items")).bodyJson().extractingPath("$").asArray().isEmpty();
+
+		ai.thenReturn("{\"items\": [");
+		String failed = idOf(upload(owner, jpeg()));
+		awaitStatus(owner, failed, "FAILED");
+		assertThat(post(owner, "/api/receipts/" + failed + "/confirm", """
+				{"version":0,"items":[]}""")).bodyJson().extractingPath("$.code").isEqualTo("RECEIPT_NOT_CONFIRMABLE");
+	}
+
+	@Test
+	void confirmWithoutItemsRecordsOnlySpending() {
+		String id = idOf(upload(owner, jpeg()));
+		int version = JsonPath.read(body(awaitStatus(owner, id, "PARSED")), "$.version");
+
+		MvcTestResult confirmed = post(owner, "/api/receipts/" + id + "/confirm", """
+				{"version":%d,"items":[]}""".formatted(version));
+
+		assertThat(confirmed).bodyJson().extractingPath("$.receipt.status").isEqualTo("CONFIRMED");
+		assertThat(confirmed).bodyJson().extractingPath("$.items").asArray().isEmpty();
+	}
+
 	static String editBody(long version) {
 		return """
 				{"version":%d,"storeName":"동네마트","purchasedOn":"2026-12-01","totalAmount":7300,

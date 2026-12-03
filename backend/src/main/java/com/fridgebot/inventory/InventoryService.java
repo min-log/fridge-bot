@@ -3,6 +3,7 @@ package com.fridgebot.inventory;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,16 +70,40 @@ public class InventoryService {
 	 */
 	@Transactional
 	public List<InventoryItemView> createAll(Long userId, List<NewItem> requests) {
+		return createAll(userId, requests, null);
+	}
+
+	/**
+	 * 영수증 확정에서 담는다. 담기 기록(ADD)에 영수증을 남겨, 같은 재료와 합쳐져도 어느 영수증에서 왔는지 알 수 있다.
+	 * 호출하는 쪽의 트랜잭션에 함께 묶인다
+	 */
+	@Transactional
+	public List<InventoryItemView> createAll(Long userId, List<NewItem> requests, Long receiptId) {
 		Map<Long, InventoryItemView> byId = new LinkedHashMap<>();
 		requests.forEach(request -> {
-			InventoryItemView view = create(userId, request);
+			InventoryItemView view = create(userId, request, receiptId);
 			byId.put(view.id(), view);
 		});
 		return List.copyOf(byId.values());
 	}
 
+	/** 영수증 확정으로 담긴 재고의 지금 상태. 확정을 다시 호출했을 때 같은 결과를 돌려주는 데 쓴다 */
+	@Transactional(readOnly = true)
+	public List<InventoryItemView> itemsFromReceipt(Long receiptId) {
+		LocalDate today = today();
+		return itemRepository.findAllById(eventRepository.findItemIdsByReceiptId(receiptId))
+			.stream()
+			.sorted(Comparator.comparing(InventoryItem::getId))
+			.map(item -> InventoryItemView.of(item, today))
+			.toList();
+	}
+
 	@Transactional
 	public InventoryItemView create(Long userId, NewItem request) {
+		return create(userId, request, null);
+	}
+
+	private InventoryItemView create(Long userId, NewItem request, Long receiptId) {
 		Long householdId = householdService.requireHouseholdId(userId);
 		LocalDate today = today();
 		LocalDate purchasedOn = request.purchasedOn() == null ? today : request.purchasedOn();
@@ -94,12 +119,13 @@ public class InventoryService {
 					ItemStatus.ACTIVE, name, request.category(), request.unit(), request.location(), expiresOn)
 			.orElse(null);
 		if (same != null) {
-			return saveChange(same, same.addMore(userId, request.quantity(), request.expiresOn() != null));
+			return saveChange(same,
+					same.addMore(userId, request.quantity(), request.expiresOn() != null).fromReceipt(receiptId));
 		}
 		InventoryItem item = itemRepository.save(new InventoryItem(householdId, name,
 				request.category(), request.quantity(), request.unit(), request.location(), purchasedOn,
 				request.expiresOn(), estimated));
-		eventRepository.save(item.added(userId));
+		eventRepository.save(item.added(userId).fromReceipt(receiptId));
 		return InventoryItemView.of(item, today);
 	}
 

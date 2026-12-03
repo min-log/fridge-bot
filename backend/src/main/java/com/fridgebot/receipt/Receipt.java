@@ -70,6 +70,11 @@ public class Receipt {
 	/** 사용자가 인식 결과를 고친 시각. 품목만 바뀌어도 이 값이 바뀌어 version이 올라간다 */
 	private Instant editedAt;
 
+	/** 확정한 시각. 이때부터 재고·지출에 반영된 영수증이다 */
+	private Instant confirmedAt;
+
+	private Long confirmedBy;
+
 	@OneToMany(mappedBy = "receipt", cascade = CascadeType.ALL, orphanRemoval = true)
 	@OrderBy("lineNo")
 	private List<ReceiptItem> items = new ArrayList<>();
@@ -148,6 +153,26 @@ public class Receipt {
 		}
 		parsed(storeName, purchasedOn, totalAmount, lines);
 		this.editedAt = now;
+	}
+
+	/**
+	 * 확인한 인식 결과를 확정한다. 인식이 끝난 영수증만, 화면이 본 version 그대로일 때만 가능하다.
+	 * 이미 확정했으면 false: 같은 요청이 다시 와도(응답을 못 받고 다시 누름) 재고를 두 번 담지 않는다
+	 */
+	public boolean confirm(Long expectedVersion, Long userId, Instant now) {
+		if (status == ReceiptStatus.CONFIRMED) {
+			return false;
+		}
+		if (status != ReceiptStatus.PARSED) {
+			throw ApiException.conflict("RECEIPT_NOT_CONFIRMABLE", "인식이 끝난 영수증만 확정할 수 있습니다.");
+		}
+		if (!Objects.equals(version, expectedVersion)) {
+			throw new VersionConflictException();
+		}
+		this.status = ReceiptStatus.CONFIRMED;
+		this.confirmedAt = Objects.requireNonNull(now);
+		this.confirmedBy = userId;
+		return true;
 	}
 
 	public void imageDeleted() {

@@ -42,6 +42,9 @@ public class InventoryEvent {
 	@Enumerated(EnumType.STRING)
 	private DiscardReason reason;
 
+	/** 영수증 확정으로 담았으면 그 영수증 */
+	private Long receiptId;
+
 	@CreationTimestamp
 	@Column(nullable = false, updatable = false)
 	private Instant createdAt;
@@ -53,6 +56,11 @@ public class InventoryEvent {
 		this.type = type;
 		this.quantityDelta = quantityDelta;
 		this.reason = reason;
+	}
+
+	InventoryEvent fromReceipt(Long receiptId) {
+		this.receiptId = receiptId;
+		return this;
 	}
 
 }
