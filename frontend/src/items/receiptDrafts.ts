@@ -5,9 +5,9 @@ import type { ItemDraft } from './ItemSheet'
 /** 영수증에서 재료 담기 화면으로 넘기는 값 (라우터 state) */
 export interface ReceiptHandoff {
   receiptId: number
+  /** 확정 요청에 그대로 보낸다. 그사이 다른 곳에서 영수증을 고쳤으면 409 */
+  version: number
   storeName: string | null
-  /** 영수증의 구매일. 담을 때 같이 보내 유통기한을 이 날짜 기준으로 추정하게 한다 */
-  purchasedOn: string | null
   drafts: ItemDraft[]
 }
 

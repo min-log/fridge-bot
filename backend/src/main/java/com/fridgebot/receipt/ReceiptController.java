@@ -8,6 +8,8 @@ import java.util.List;
 import com.fridgebot.auth.CurrentUserId;
 import com.fridgebot.inventory.ItemCategory;
 import com.fridgebot.inventory.QuantityUnit;
+import com.fridgebot.inventory.StorageLocation;
+import com.fridgebot.receipt.ReceiptService.ConfirmItem;
 import com.fridgebot.receipt.ReceiptService.ReceiptEdit;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -61,6 +63,18 @@ public class ReceiptController {
 		return receiptService.edit(userId, id, request.toEdit());
 	}
 
+	/** 확정: 고른 재료를 재고에 담고 지출로 잡는다. 다시 호출해도 결과가 같다 */
+	@PostMapping("/{id}/confirm")
+	public ReceiptView.Confirmed confirm(@CurrentUserId Long userId, @PathVariable Long id,
+			@Valid @RequestBody ConfirmRequest request) {
+		return receiptService.confirm(userId, id, request.version(),
+				request.items()
+					.stream()
+					.map(i -> new ConfirmItem(i.name(), i.category(), i.quantity(), i.unit(), i.location(),
+							i.expiresOn()))
+					.toList());
+	}
+
 	@PostMapping("/{id}/retry")
 	public ResponseEntity<ReceiptView.Accepted> retry(@CurrentUserId Long userId, @PathVariable Long id) {
 		return ResponseEntity.accepted().body(receiptService.retry(userId, id));
@@ -81,6 +95,16 @@ public class ReceiptController {
 			return new ReceiptEdit(version, storeName, purchasedOn, totalAmount, lines);
 		}
 
+	}
+
+	/** items가 비어 있으면 재고 없이 지출로만 잡는다 (생활용품만 산 영수증 등) */
+	public record ConfirmRequest(@NotNull Long version,
+			@NotNull @Size(max = 100) List<@Valid @NotNull ConfirmItemRequest> items) {
+	}
+
+	public record ConfirmItemRequest(@NotBlank @Size(max = 100) String name, @NotNull ItemCategory category,
+			@NotNull @DecimalMin(value = "0.01") @Digits(integer = 8, fraction = 2) BigDecimal quantity,
+			@NotNull QuantityUnit unit, @NotNull StorageLocation location, LocalDate expiresOn) {
 	}
 
 	public record ItemRequest(@Size(max = 100) String rawName, @NotBlank @Size(max = 100) String name,

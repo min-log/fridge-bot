@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { categoryLabels, unitLabels } from '../api/labels'
-import { useReceipt, useRetryReceipt } from '../api/queries'
+import { useConfirmReceipt, useReceipt, useRetryReceipt } from '../api/queries'
 import type { Receipt } from '../api/types'
 import { SubPage } from '../components/Layout'
 import { Button, ErrorText } from '../components/ui'
@@ -88,7 +88,15 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
         ))}
       </ul>
       <div className="mt-6 space-y-2">
-        <ToAddItems receipt={receipt} count={food.length} />
+        {receipt.status === 'CONFIRMED' ? (
+          <p role="status" className="rounded-xl bg-[#f4f4f2] px-3 py-3 text-center text-sm font-semibold">
+            냉장고에 넣고 지출로 기록한 영수증이에요
+          </p>
+        ) : food.length === 0 ? (
+          <SpendingOnly receipt={receipt} />
+        ) : (
+          <ToAddItems receipt={receipt} count={food.length} />
+        )}
         <Link to="/items/add" className="block py-2 text-center text-sm font-semibold underline">
           재료 직접 담기
         </Link>
@@ -105,6 +113,7 @@ function ToAddItems({ receipt, count }: { receipt: Receipt; count: number }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [loading, setLoading] = useState(false)
+  // 공공데이터 목록을 불러오는 동안 버튼을 막는다. 불러오고 나면 화면이 바뀐다
   const go = async () => {
     setLoading(true)
     const ingredients = await queryClient
@@ -112,8 +121,8 @@ function ToAddItems({ receipt, count }: { receipt: Receipt; count: number }) {
       .catch(() => [])
     const handoff: ReceiptHandoff = {
       receiptId: receipt.id,
+      version: receipt.version,
       storeName: receipt.storeName,
-      purchasedOn: receipt.purchasedOn,
       drafts: receiptDrafts(receipt, ingredients),
     }
     navigate('/items/add', { state: { receipt: handoff } })
@@ -124,6 +133,20 @@ function ToAddItems({ receipt, count }: { receipt: Receipt; count: number }) {
         {count === 0 ? '냉장고에 넣을 재료가 없어요' : `재료 ${count}개 냉장고에 넣기`}
       </Button>
       <p className="text-center text-xs text-[#8a8a85]">다음 화면에서 보관 위치·양·유통기한을 고친 뒤 담아요.</p>
+    </>
+  )
+}
+
+/** 재고에 넣을 재료가 없는 영수증(생활용품만 등)은 지출로만 확정한다 */
+function SpendingOnly({ receipt }: { receipt: Receipt }) {
+  const confirm = useConfirmReceipt()
+  return (
+    <>
+      <Button className="w-full" onClick={() => confirm.mutate({ id: receipt.id, version: receipt.version, items: [] })} disabled={confirm.isPending}>
+        지출로만 기록하기
+      </Button>
+      <ErrorText error={confirm.error} />
+      <p className="text-center text-xs text-[#8a8a85]">냉장고에 넣을 재료가 없어요.</p>
     </>
   )
 }

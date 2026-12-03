@@ -27,6 +27,7 @@ const receipt = (items: ReceiptItem[]): Receipt => ({
   items,
   editedAt: null,
   version: 0,
+  confirmedAt: null,
   createdAt: '2026-12-02T10:00:00Z',
 })
 

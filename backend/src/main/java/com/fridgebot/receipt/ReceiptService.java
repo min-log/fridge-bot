@@ -2,6 +2,7 @@ package com.fridgebot.receipt;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
@@ -17,6 +18,12 @@ import com.fridgebot.ai.AiGateway;
 import com.fridgebot.common.ApiException;
 import com.fridgebot.common.TimeConfig;
 import com.fridgebot.household.HouseholdService;
+import com.fridgebot.inventory.InventoryItemView;
+import com.fridgebot.inventory.InventoryService;
+import com.fridgebot.inventory.InventoryService.NewItem;
+import com.fridgebot.inventory.ItemCategory;
+import com.fridgebot.inventory.QuantityUnit;
+import com.fridgebot.inventory.StorageLocation;
 import com.fridgebot.receipt.Receipt.VersionConflictException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -51,6 +58,8 @@ public class ReceiptService {
 	private final TransactionTemplate transaction;
 
 	private final ReceiptProperties properties;
+
+	private final InventoryService inventoryService;
 
 	private final Clock clock;
 
@@ -126,6 +135,42 @@ public class ReceiptService {
 		}
 		receiptRepository.flush();
 		return ReceiptView.of(receipt);
+	}
+
+	/**
+	 * 확인한 영수증을 확정한다: 고른 재료를 재고에 담고, 영수증은 지출로 잡힌다 (한 트랜잭션).
+	 * 재료는 화면에서 보관 위치·양·유통기한을 고친 최종값을 받는다. 구매일은 영수증 날짜(없으면 오늘)를 쓴다.
+	 * 이미 확정한 영수증이면 아무것도 바꾸지 않고 그때 담은 재고를 돌려준다
+	 */
+	@Transactional
+	public ReceiptView.Confirmed confirm(Long userId, Long receiptId, Long version, List<ConfirmItem> items) {
+		Long householdId = householdService.requireHouseholdId(userId);
+		Receipt receipt = receiptRepository.findForConfirm(receiptId, householdId)
+			.orElseThrow(() -> ApiException.notFound("RECEIPT_NOT_FOUND", "영수증을 찾을 수 없습니다."));
+		boolean confirmed;
+		try {
+			confirmed = receipt.confirm(version, userId, clock.instant());
+		}
+		catch (VersionConflictException ex) {
+			throw ApiException.conflict("VERSION_CONFLICT", "다른 곳에서 먼저 바뀌었습니다. 최신 내용을 확인해 주세요.")
+				.with("current", ReceiptView.of(receipt));
+		}
+		if (!confirmed) {
+			return new ReceiptView.Confirmed(ReceiptView.of(receipt), inventoryService.itemsFromReceipt(receiptId));
+		}
+		LocalDate purchasedOn = receipt.getPurchasedOn();
+		List<NewItem> requests = items.stream()
+			.map(i -> new NewItem(i.name(), i.category(), i.quantity(), i.unit(), i.location(), purchasedOn,
+					i.expiresOn()))
+			.toList();
+		List<InventoryItemView> created = inventoryService.createAll(userId, requests, receiptId);
+		receiptRepository.flush();
+		return new ReceiptView.Confirmed(ReceiptView.of(receipt), created);
+	}
+
+	/** 확정할 때 담는 재료 한 개 (화면에서 고친 최종값) */
+	public record ConfirmItem(String name, ItemCategory category, BigDecimal quantity, QuantityUnit unit,
+			StorageLocation location, LocalDate expiresOn) {
 	}
 
 	public ReceiptView.Accepted retry(Long userId, Long receiptId) {
@@ -236,7 +281,7 @@ public class ReceiptService {
 	}
 
 	/** 사용자가 고친 인식 결과 */
-	public record ReceiptEdit(Long version, String storeName, LocalDate purchasedOn, java.math.BigDecimal totalAmount,
+	public record ReceiptEdit(Long version, String storeName, LocalDate purchasedOn, BigDecimal totalAmount,
 			List<ReceiptLine> lines) {
 	}
 
