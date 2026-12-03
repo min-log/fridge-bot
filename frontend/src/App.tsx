@@ -5,8 +5,10 @@ import { FullScreenMessage } from './components/ui'
 import FridgePage from './home/FridgePage'
 import JoinPage from './pages/JoinPage'
 import LoginPage from './pages/LoginPage'
-import NewItemPage from './pages/NewItemPage'
+import AddedItemsPage from './pages/AddedItemsPage'
+import AddItemsPage from './pages/AddItemsPage'
 import OAuthCallbackPage from './pages/OAuthCallbackPage'
+import ReceiptPage from './pages/ReceiptPage'
 
 export default function App() {
   return (
@@ -16,7 +18,9 @@ export default function App() {
       <Route path="/join" element={<JoinPage />} />
       <Route element={<RequireAuth />}>
         <Route index element={<FridgePage />} />
-        <Route path="items/new" element={<NewItemPage />} />
+        <Route path="items/add" element={<AddItemsPage />} />
+        <Route path="items/added" element={<AddedItemsPage />} />
+        <Route path="receipts/:id" element={<ReceiptPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

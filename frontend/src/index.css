@@ -30,6 +30,25 @@ body {
 
 .tofu-idle { animation: tofu-sway 2.6s ease-in-out infinite; transform-origin: 50% 100%; }
 .tofu-walk { animation: tofu-hop 0.3s ease-in-out infinite; }
+/* 목록이 열린 동안 작은 두부가 통통 뛴다: 웅크렸다 → 뛰어오르고 → 내려앉는다 */
+@keyframes tofu-jump {
+  0%, 55%, 100% { transform: translateY(0) scale(1, 1) }
+  8% { transform: translateY(0) scale(1.08, 0.9) }
+  22% { transform: translateY(-16px) scale(0.96, 1.05) }
+  38% { transform: translateY(0) scale(1.06, 0.93) }
+  46% { transform: translateY(0) scale(1, 1) }
+}
+.tofu-jump { animation: tofu-jump 1.6s ease-in-out infinite; transform-origin: 50% 100%; }
+/* 그림자는 두부와 같은 박자로: 뛰어오르면 작고 옅어진다. 두부 그림 안의 그림자는 숨긴다 */
+.tofu-jump ellipse { display: none; }
+@keyframes tofu-jump-shadow {
+  0%, 55%, 100% { transform: scale(1); opacity: 1 }
+  8% { transform: scale(1.08, 1); opacity: 1 }
+  22% { transform: scale(0.6); opacity: 0.45 }
+  38% { transform: scale(1.05, 1); opacity: 1 }
+}
+.tofu-jump-shadow { animation: tofu-jump-shadow 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .tofu-jump, .tofu-jump-shadow { animation: none } }
 .tofu-leg { transform-box: fill-box; transform-origin: 50% 0%; }
 .tofu-walk .tofu-leg-a { animation: tofu-leg-a 0.3s linear infinite; }
 .tofu-walk .tofu-leg-b { animation: tofu-leg-b 0.3s linear infinite; }

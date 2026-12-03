@@ -34,6 +34,13 @@ export const problem = (status: number, code: string, extra: object = {}) =>
     headers: { 'Content-Type': 'application/problem+json' },
   })
 
+/** 등록 화면의 유통기한 추정: 오늘(2026-12-02) + 5일. 양파만 30일 */
+export const expiryEstimate = () =>
+  http.get('/api/items/expiry-estimate', ({ request }) => {
+    const days = new URL(request.url).searchParams.get('name') === '양파' ? 30 : 5
+    return HttpResponse.json({ expiresOn: days === 30 ? '2027-01-01' : '2026-12-07', days })
+  })
+
 /** 로그인된 상태로 시작: 리프레시가 성공한다 */
 export const signedIn = () =>
   http.post('/api/auth/refresh', () => HttpResponse.json({ accessToken: 'access-1', tokenType: 'Bearer', expiresIn: 1800 }))

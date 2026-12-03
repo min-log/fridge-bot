@@ -1,5 +1,5 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { entries, locationLabels } from '../api/labels'
 import { useItems, useMe } from '../api/queries'
 import type { InventoryItem, StorageLocation } from '../api/types'
@@ -13,19 +13,52 @@ import Tofu, { TofuFace } from './Tofu'
 import { tofuBubble, URGENT_DAYS, type DoorPhase } from './tofuLines'
 import { useFridgeDoor } from './useFridgeDoor'
 
-type Panel = 'add' | 'saved' | 'shop' | 'settings' | 'recommend' | 'chat' | null
+type Panel = 'saved' | 'shop' | 'settings' | 'recommend' | 'chat' | null
 
 // 하단 버튼 영역 높이와 바닥 높이. 냉장고·두부·목록 위치를 모두 여기에 맞춘다
 const BAR = '92px'
 const FLOOR = `calc(${BAR} + 40px)`
-const LIST_HEIGHT = '52dvh'
+// 목록은 처음에 화면 2/3쯤, 손잡이를 끝까지 올리면 전체 화면
+const LIST_HEIGHT = '64dvh'
+const FULL_HEIGHT = '100dvh'
+// 손잡이를 이만큼(px) 넘게 끌면 크기를 바꾼다. 그보다 짧으면 누른 것으로 본다
+const DRAG_SNAP = 40
+const PEEK_DELAY_MS = 120
+// 목록 높이가 바뀌는 시간 (transition duration-200과 맞춘다)
+const SHRINK_MS = 200
 
 export default function FridgePage() {
   const me = useMe()
+  const navigate = useNavigate()
   const items = useItems()
   const door = useFridgeDoor()
   const [panel, setPanel] = useState<Panel>(null)
   const [tab, setTab] = useState<StorageLocation>('FRIDGE')
+  const [expanded, setExpanded] = useState(false)
+  const [drag, setDrag] = useState<{ startY: number; dy: number } | null>(null)
+  // 두부는 목록 뒤에 있다. 목록이 올라오면 가려졌다가, 다 올라오면 목록 뒤에서 쏙 올라온다
+  const [peek, setPeek] = useState<Peek | null>(null)
+  const peekTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(peekTimer.current), [])
+  const listHeight = expanded ? FULL_HEIGHT : LIST_HEIGHT
+  const endDrag = () => {
+    if (!drag) return
+    const { dy } = drag
+    setDrag(null)
+    if (Math.abs(dy) < 6) expand(!expanded)
+    else if (dy < -DRAG_SNAP) expand(true)
+    else if (dy > DRAG_SNAP) expand(false)
+  }
+  // 전체 화면으로 올리면 두부는 사라진다. 다시 내리면 목록이 줄어든 뒤 목록 뒤에서 다시 쏙 올라온다
+  const expand = (next: boolean) => {
+    setExpanded(next)
+    window.clearTimeout(peekTimer.current)
+    if (next) setPeek('gone')
+    else if (peek === 'gone') {
+      setPeek('behind')
+      peekTimer.current = window.setTimeout(() => setPeek((p) => (p === 'behind' ? 'up' : p)), SHRINK_MS + PEEK_DELAY_MS)
+    }
+  }
   const all = items.data ?? []
   const urgentCount = all.filter((i) => i.daysLeft <= URGENT_DAYS).length
   const close = () => setPanel(null)
@@ -45,23 +78,58 @@ export default function FridgePage() {
           {urgentCount > 0 && <span className="font-bold text-[#d93a3f]"> · 임박 {urgentCount}개</span>}
         </p>
         <nav className="flex gap-1.5" aria-label="바로가기">
-          <IconButton label="재료 넣기" onClick={() => setPanel('add')} icon={<ReceiptIcon />} />
+          <IconButton label="재료 담기" onClick={() => navigate('/items/add')} icon={<PlusIcon />} />
           <IconButton label="찜한 레시피" onClick={() => setPanel('saved')} icon={<HeartIcon />} />
           <IconButton label="장보기 목록" onClick={() => setPanel('shop')} icon={<CartIcon />} />
           <IconButton label="설정" onClick={() => setPanel('settings')} icon={<GearIcon />} />
         </nav>
       </header>
 
-      <TofuWithBubble items={all} phase={door.phase} onTap={door.isOpen ? undefined : door.open} />
+      {peek !== 'gone' && (
+        <TofuWithBubble items={all} phase={door.phase} peek={door.isOpen ? (peek ?? 'hidden') : undefined} onTap={door.isOpen ? undefined : door.open} />
+      )}
+      {/* 목록 위에서 뛰는 두부의 그림자. 두부는 목록 뒤에 있어 그림자만 목록 위에 따로 그린다 (두부가 뜨면 작아진다) */}
+      {door.isOpen && peek === 'up' && !expanded && !drag && (
+        <span
+          className="tofu-jump-shadow absolute z-[11] h-[7px] w-[54px] rounded-[50%] bg-black/20 blur-[1.5px]"
+          style={{ left: 25, bottom: `calc(${LIST_HEIGHT} - 9px)` }}
+          aria-hidden="true"
+        />
+      )}
 
       {door.isOpen && (
         <section
           aria-label="냉장고 목록"
-          className="sheet-enter-late absolute inset-x-0 bottom-0 z-10 flex flex-col rounded-t-3xl bg-white shadow-[0_-1px_0_#e6e6e3,0_-20px_40px_-20px_rgba(0,0,0,0.2)]"
-          style={{ height: LIST_HEIGHT }}
+          className={`sheet-enter-late absolute inset-x-0 bottom-0 z-10 flex flex-col bg-white shadow-[0_-1px_0_#e6e6e3,0_-20px_40px_-20px_rgba(0,0,0,0.2)] ${
+            drag ? '' : 'transition-[height,border-radius] duration-200 ease-out'
+          } ${expanded && !drag ? 'rounded-none pt-[env(safe-area-inset-top)]' : 'rounded-t-3xl'}`}
+          style={{ height: drag ? `min(${FULL_HEIGHT}, calc(${listHeight} - ${drag.dy}px))` : listHeight }}
+          onAnimationEnd={(e) => {
+            if (e.target !== e.currentTarget) return
+            // 가려진 채로 목록 끝 바로 아래로 옮긴 뒤, 위로 올라온다
+            setPeek((p) => (p === 'gone' ? p : 'behind'))
+            peekTimer.current = window.setTimeout(() => setPeek((p) => (p === 'gone' ? p : 'up')), PEEK_DELAY_MS)
+          }}
         >
-          <div className="mx-auto mt-2.5 h-1 w-9 rounded-full bg-[#dcdcd8]" />
-          <div className="flex gap-[18px] border-b border-[#eeeeeb] px-[22px] pt-3.5" role="tablist" aria-label="보관 위치">
+          {/* 손잡이: 끌어 올리면 전체 화면, 내리면 원래 크기. 눌러도 바뀐다 */}
+          <button
+            type="button"
+            aria-label={expanded ? '목록 작게 보기' : '목록 크게 보기'}
+            aria-expanded={expanded}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture?.(e.pointerId)
+              setDrag({ startY: e.clientY, dy: 0 })
+            }}
+            onPointerMove={(e) => drag && setDrag({ ...drag, dy: e.clientY - drag.startY })}
+            onPointerUp={endDrag}
+            onPointerCancel={() => setDrag(null)}
+            // 키보드로 누를 때만 (포인터는 위에서 처리한다)
+            onClick={(e) => e.detail === 0 && expand(!expanded)}
+            className="flex h-7 w-full shrink-0 cursor-grab touch-none justify-center pt-2.5"
+          >
+            <span className="h-1 w-9 rounded-full bg-[#dcdcd8]" />
+          </button>
+          <div className="flex gap-[18px] border-b border-[#eeeeeb] px-[22px] pt-1" role="tablist" aria-label="보관 위치">
             {entries(locationLabels).map(([value, label]) => (
               <button
                 key={value}
@@ -84,8 +152,8 @@ export default function FridgePage() {
             {items.data?.length === 0 && (
               <div className="py-8 text-center">
                 <p className="text-[#6b6b66]">보관 중인 재료가 없어요.</p>
-                <Link to="/items/new" className="mt-2 inline-block font-semibold underline">
-                  재료 등록하기
+                <Link to="/items/add" className="mt-2 inline-block font-semibold underline">
+                  재료 담기
                 </Link>
               </div>
             )}
@@ -102,7 +170,13 @@ export default function FridgePage() {
       <div className="absolute inset-x-4 z-20 flex gap-2.5" style={{ bottom: 'calc(18px + env(safe-area-inset-bottom))' }}>
         <button
           type="button"
-          onClick={door.isOpen ? door.close : door.open}
+          onClick={() => {
+            setExpanded(false)
+            window.clearTimeout(peekTimer.current)
+            setPeek(null)
+            if (door.isOpen) door.close()
+            else door.open()
+          }}
           className="flex h-14 flex-1 items-center justify-center gap-2 rounded-2xl bg-white text-[15px] font-bold ring-1 ring-[#dcdcd8]"
         >
           <FridgeIcon />
@@ -129,30 +203,6 @@ export default function FridgePage() {
         )}
       </div>
 
-      {panel === 'add' && (
-        <Sheet title="재료 넣기" onClose={close}>
-          <div className="space-y-2.5">
-            <div className="flex items-center gap-3.5 rounded-2xl bg-[#f4f4f2] p-3.5 text-[#8a8a85]">
-              <span className="flex size-11 items-center justify-center rounded-xl bg-white">
-                <ReceiptIcon />
-              </span>
-              <span>
-                <span className="block font-bold">영수증 찍기</span>
-                <span className="block text-xs">준비 중이에요. 사진 한 장으로 여러 개를 넣게 돼요</span>
-              </span>
-            </div>
-            <Link to="/items/new" className="flex items-center gap-3.5 rounded-2xl bg-[#f4f4f2] p-3.5">
-              <span className="flex size-11 items-center justify-center rounded-xl bg-[#111111] text-white">
-                <PencilIcon />
-              </span>
-              <span>
-                <span className="block font-bold">직접 입력</span>
-                <span className="block text-xs text-[#6b6b66]">이름과 양만 적으면 돼요</span>
-              </span>
-            </Link>
-          </div>
-        </Sheet>
-      )}
       {panel === 'saved' && (
         <Sheet title="찜한 레시피" onClose={close}>
           <ComingSoon lines={['마음에 드는 레시피를 찜해 두고 모아 봐요', '지금 냉장고로 만들 수 있는 것부터 보여 줘요']} />
@@ -234,42 +284,56 @@ function Fridge({ items, open, onOpen }: { items: InventoryItem[]; open: boolean
   )
 }
 
-function TofuWithBubble({ items, phase, onTap }: { items: InventoryItem[]; phase: DoorPhase; onTap?: () => void }) {
+/** 목록이 열린 동안 두부 자리: 목록에 가려짐 → 목록 끝 바로 아래(가려진 채) → 목록 뒤에서 올라옴 */
+type Peek = 'hidden' | 'behind' | 'up' | 'gone'
+
+/**
+ * peek이 있으면(목록이 열림) 두부를 목록보다 뒤에 그려, 목록이 올라오면 가려진다.
+ * 위쪽 공간이 좁아 이때는 두부를 작게 그리고, 올라온 뒤에만 말풍선을 보인다
+ */
+function TofuWithBubble({ items, phase, onTap, peek }: { items: InventoryItem[]; phase: DoorPhase; onTap?: () => void; peek?: Peek }) {
   const bubble = tofuBubble(items, phase)
+  const small = peek === 'behind' || peek === 'up'
   const position: CSSProperties =
-    phase === 'open'
+    peek === 'up'
       ? { left: 12, bottom: `calc(${LIST_HEIGHT} - 6px)` }
-      : phase === 'closed'
-        ? { left: 4, bottom: `calc(${FLOOR} - 6px)` }
-        : { left: 'calc(41% - 110px)', bottom: `calc(${FLOOR} - 6px)` }
+      : peek === 'behind'
+        ? { left: 12, bottom: `calc(${LIST_HEIGHT} - 124px)` }
+        : phase === 'closed'
+          ? { left: 4, bottom: `calc(${FLOOR} - 6px)` }
+          : { left: 'calc(41% - 110px)', bottom: `calc(${FLOOR} - 6px)` }
+  const transition =
+    peek === 'behind' ? 'none' : 'left 0.9s linear, bottom 0.45s cubic-bezier(0.3,1.3,0.5,1), width 0.3s, height 0.3s'
 
   return (
     <div
-      className="absolute z-[15] h-[180px] w-[140px]"
-      style={{ ...position, transition: 'left 0.9s linear, bottom 0.45s cubic-bezier(0.3,1.3,0.5,1)' }}
+      className={`absolute ${peek ? 'z-[5]' : 'z-[15]'} ${small ? 'h-[116px] w-[90px]' : 'h-[180px] w-[140px]'}`}
+      style={{ ...position, transition }}
     >
-      <div
-        className="absolute bottom-[calc(100%+10px)] left-1.5 w-max max-w-[230px] rounded-[14px] bg-[#111111] px-3.5 py-2.5 text-[13px] font-semibold leading-normal text-white"
-        role="status"
-      >
-        {bubble.kind === 'urgent' ? (
-          <>
-            <span className="block text-xs font-medium text-[#a3a39e]">곧 먹어야 해요</span>
-            <span className="mt-1 flex flex-wrap gap-x-2.5 gap-y-1">
-              {bubble.items.map((i) => (
-                <span key={i.id} className="whitespace-nowrap">
-                  <span>{i.name}</span> <span className={i.danger ? 'text-[#ff7a7e]' : 'text-[#ffc46b]'}>{i.badge}</span>
-                </span>
-              ))}
-            </span>
-          </>
-        ) : (
-          <span>{bubble.text}</span>
-        )}
-        <span className="absolute -bottom-[5px] left-[30px] size-2.5 rotate-45 bg-[#111111]" />
-      </div>
+      {(peek === undefined || peek === 'up') && (
+        <div
+          className="absolute bottom-[calc(100%+10px)] left-1.5 w-max max-w-[230px] rounded-[14px] bg-[#111111] px-3.5 py-2.5 text-[13px] font-semibold leading-normal text-white"
+          role="status"
+        >
+          {bubble.kind === 'urgent' ? (
+            <>
+              <span className="block text-xs font-medium text-[#a3a39e]">곧 먹어야 해요</span>
+              <span className="mt-1 flex flex-wrap gap-x-2.5 gap-y-1">
+                {bubble.items.map((i) => (
+                  <span key={i.id} className="whitespace-nowrap">
+                    <span>{i.name}</span> <span className={i.danger ? 'text-[#ff7a7e]' : 'text-[#ffc46b]'}>{i.badge}</span>
+                  </span>
+                ))}
+              </span>
+            </>
+          ) : (
+            <span>{bubble.text}</span>
+          )}
+          <span className="absolute -bottom-[5px] left-[30px] size-2.5 rotate-45 bg-[#111111]" />
+        </div>
+      )}
       <button type="button" tabIndex={-1} aria-hidden="true" onClick={onTap} className="absolute inset-0 cursor-pointer">
-        <Tofu phase={phase} />
+        {small ? <Tofu phase={phase} size={90} className={peek === 'up' ? 'tofu tofu-jump' : 'tofu'} /> : <Tofu phase={phase} />}
       </button>
     </div>
   )
@@ -290,10 +354,9 @@ function IconButton({ label, icon, onClick }: { label: string; icon: ReactNode; 
 
 const svg = { width: 21, height: 21, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.9, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
 
-const ReceiptIcon = () => (
-  <svg {...svg}>
-    <path d="M6 3h12v18l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5L6 21z" />
-    <path d="M9 8h6M9 12h6M9 16h3" />
+const PlusIcon = () => (
+  <svg {...svg} strokeWidth={2.1}>
+    <path d="M12 5v14M5 12h14" />
   </svg>
 )
 const HeartIcon = () => (
@@ -329,10 +392,5 @@ const SparkleIcon = () => (
 const ChatIcon = () => (
   <svg {...svg} width={20} height={20} strokeWidth={2}>
     <path d="M4 5h16v11H9l-5 4z" />
-  </svg>
-)
-const PencilIcon = () => (
-  <svg {...svg} width={22} height={22}>
-    <path d="M4 20h4L19 9l-4-4L4 16z" />
   </svg>
 )

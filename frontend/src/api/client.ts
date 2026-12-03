@@ -74,7 +74,8 @@ export async function logout(): Promise<void> {
   }
 }
 
-type Body = Record<string, unknown> | undefined
+/** JSON 본문, 또는 파일 업로드용 FormData (Content-Type은 브라우저가 경계값과 함께 넣는다) */
+type Body = Record<string, unknown> | FormData | undefined
 
 export async function api<T>(method: string, path: string, body?: Body): Promise<T> {
   let res = await send(method, path, body)
@@ -93,6 +94,7 @@ export async function api<T>(method: string, path: string, body?: Body): Promise
 function send(method: string, path: string, body: Body) {
   const headers: Record<string, string> = {}
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+  if (body instanceof FormData) return fetch(path, { method, headers, body })
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   return fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
 }

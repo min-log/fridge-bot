@@ -33,6 +33,21 @@ class InventoryItemTest {
 	}
 
 	@Test
+	void addMoreIncreasesQuantityAndEnteredDateClearsEstimate() {
+		InventoryItem item = eggs(null);
+
+		InventoryEvent event = item.addMore(USER, new BigDecimal("6"), false);
+		assertThat(item.getQuantity()).isEqualByComparingTo("16");
+		assertThat(event.getType()).isEqualTo(InventoryEventType.ADD);
+		assertThat(event.getQuantityDelta()).isEqualByComparingTo("6");
+		assertThat(item.isExpiresOnEstimated()).isTrue();
+
+		item.addMore(USER, BigDecimal.ONE, true);
+		assertThat(item.isExpiresOnEstimated()).isFalse();
+		assertThatThrownBy(() -> item.addMore(USER, BigDecimal.ZERO, false)).isInstanceOf(ApiException.class);
+	}
+
+	@Test
 	void partialConsumeKeepsItemActive() {
 		InventoryItem item = eggs(null);
 
@@ -128,6 +143,14 @@ class InventoryItemTest {
 
 		assertThat(item.getExpiresOn()).isEqualTo(BOUGHT.plusDays(30));
 		assertThat(item.isExpiresOnEstimated()).isTrue();
+	}
+
+	@Test
+	void renamingEstimatedItemReestimatesButSameNameDoesNot() {
+		InventoryItem item = eggs(null);
+
+		assertThat(item.needsReestimate(new Changes("메추리알", null, null, null, null, null))).isTrue();
+		assertThat(item.needsReestimate(new Changes(" " + item.getName() + " ", null, null, null, null, null))).isFalse();
 	}
 
 	@Test

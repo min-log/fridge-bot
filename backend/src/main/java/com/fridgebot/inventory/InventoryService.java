@@ -3,6 +3,7 @@ package com.fridgebot.inventory;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -52,6 +53,30 @@ public class InventoryService {
 		return InventoryItemView.of(find(userId, itemId), today());
 	}
 
+	/** 등록 화면에서 유통기한을 미리 보여 준다. 비워서 등록하면 서버가 같은 규칙으로 정한다 (구매일 = 오늘) */
+	@Transactional(readOnly = true)
+	public ExpiryEstimate estimateExpiry(String name, ItemCategory category, StorageLocation location) {
+		int days = shelfLifePolicy.days(name, category, location);
+		return new ExpiryEstimate(today().plusDays(days), days);
+	}
+
+	public record ExpiryEstimate(LocalDate expiresOn, int days) {
+	}
+
+	/**
+	 * 한 트랜잭션에서 담는다. 하나라도 실패하면 모두 되돌린다.
+	 * 이미 있는 재고와 합쳐진 재료는 같은 재고가 여러 번 돌아올 수 있어 한 번만 돌려준다 (마지막 상태)
+	 */
+	@Transactional
+	public List<InventoryItemView> createAll(Long userId, List<NewItem> requests) {
+		Map<Long, InventoryItemView> byId = new LinkedHashMap<>();
+		requests.forEach(request -> {
+			InventoryItemView view = create(userId, request);
+			byId.put(view.id(), view);
+		});
+		return List.copyOf(byId.values());
+	}
+
 	@Transactional
 	public InventoryItemView create(Long userId, NewItem request) {
 		Long householdId = householdService.requireHouseholdId(userId);
@@ -61,8 +86,17 @@ public class InventoryService {
 			throw ApiException.badRequest("INVALID_PURCHASE_DATE", "구매일은 오늘 이후일 수 없습니다.");
 		}
 		LocalDate estimated = request.expiresOn() == null
-				? shelfLifePolicy.estimate(request.category(), request.location(), purchasedOn) : null;
-		InventoryItem item = itemRepository.save(new InventoryItem(householdId, request.name().strip(),
+				? shelfLifePolicy.estimate(request.name(), request.category(), request.location(), purchasedOn) : null;
+		String name = request.name().strip();
+		LocalDate expiresOn = request.expiresOn() != null ? request.expiresOn() : estimated;
+		InventoryItem same = itemRepository
+			.findFirstByHouseholdIdAndStatusAndNameAndCategoryAndUnitAndLocationAndExpiresOnOrderById(householdId,
+					ItemStatus.ACTIVE, name, request.category(), request.unit(), request.location(), expiresOn)
+			.orElse(null);
+		if (same != null) {
+			return saveChange(same, same.addMore(userId, request.quantity(), request.expiresOn() != null));
+		}
+		InventoryItem item = itemRepository.save(new InventoryItem(householdId, name,
 				request.category(), request.quantity(), request.unit(), request.location(), purchasedOn,
 				request.expiresOn(), estimated));
 		eventRepository.save(item.added(userId));
@@ -74,7 +108,7 @@ public class InventoryService {
 		InventoryItem item = findForChange(userId, itemId, version);
 		LocalDate reestimate = null;
 		if (item.needsReestimate(changes)) {
-			reestimate = shelfLifePolicy.estimate(
+			reestimate = shelfLifePolicy.estimate(changes.name() != null ? changes.name() : item.getName(),
 					changes.category() != null ? changes.category() : item.getCategory(),
 					changes.location() != null ? changes.location() : item.getLocation(), item.getPurchasedOn());
 		}

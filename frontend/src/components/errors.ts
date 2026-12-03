@@ -9,6 +9,11 @@ const messages: Record<string, string> = {
   INVITE_CODE_EXPIRED: '만료된 초대 코드예요. 새 코드를 받아 주세요.',
   ALREADY_IN_HOUSEHOLD: '이미 가구에 속해 있어요.',
   INVALID_LOGIN_CODE: '로그인 시간이 지났어요. 다시 로그인해 주세요.',
+  IMAGE_TOO_LARGE: '사진이 너무 커요. 10MB 이하로 올려 주세요.',
+  UNSUPPORTED_IMAGE_TYPE: 'JPG·PNG·WebP 사진만 올릴 수 있어요.',
+  IMAGE_REQUIRED: '사진을 골라 주세요.',
+  RECEIPT_UPLOAD_IN_PROGRESS: '같은 사진을 올리는 중이에요. 잠시 후 다시 시도해 주세요.',
+  RECEIPT_NOT_RETRYABLE: '지금은 다시 읽을 수 없어요.',
 }
 
 export function errorMessage(error: unknown): string {
