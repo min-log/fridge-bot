@@ -1,10 +1,14 @@
-import { Link, useLocation, useParams } from 'react-router'
+import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { categoryLabels, unitLabels } from '../api/labels'
 import { useReceipt, useRetryReceipt } from '../api/queries'
 import type { Receipt } from '../api/types'
 import { SubPage } from '../components/Layout'
 import { Button, ErrorText } from '../components/ui'
 import Tofu from '../home/Tofu'
+import { loadIngredients } from '../items/commonItems'
+import { receiptDrafts, type ReceiptHandoff } from '../items/receiptDrafts'
 
 /** 인식 실패 사유(고정 코드)를 사용자 문구로. 모르는 코드는 일반 문구 */
 const failureMessages: Record<string, string> = {
@@ -84,15 +88,43 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
         ))}
       </ul>
       <div className="mt-6 space-y-2">
-        <Button className="w-full" disabled>
-          냉장고에 넣기
-        </Button>
-        <p className="text-center text-xs text-[#8a8a85]">고쳐서 냉장고에 넣는 기능은 다음 단계에서 열려요.</p>
+        <ToAddItems receipt={receipt} count={food.length} />
         <Link to="/items/add" className="block py-2 text-center text-sm font-semibold underline">
           재료 직접 담기
         </Link>
       </div>
     </div>
+  )
+}
+
+/**
+ * 읽은 재료를 재료 담기 화면의 담은 목록으로 넘긴다. 그 화면에서 보관 위치·양·유통기한을 고치고 한 번에 담는다.
+ * 보관 위치를 이름으로 찾으려고 공공데이터 재료 목록을 먼저 불러온다 (못 불러오면 분류로 정한다)
+ */
+function ToAddItems({ receipt, count }: { receipt: Receipt; count: number }) {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const [loading, setLoading] = useState(false)
+  const go = async () => {
+    setLoading(true)
+    const ingredients = await queryClient
+      .fetchQuery({ queryKey: ['ingredients'], queryFn: loadIngredients, staleTime: Infinity })
+      .catch(() => [])
+    const handoff: ReceiptHandoff = {
+      receiptId: receipt.id,
+      storeName: receipt.storeName,
+      purchasedOn: receipt.purchasedOn,
+      drafts: receiptDrafts(receipt, ingredients),
+    }
+    navigate('/items/add', { state: { receipt: handoff } })
+  }
+  return (
+    <>
+      <Button className="w-full" onClick={go} disabled={count === 0 || loading}>
+        {count === 0 ? '냉장고에 넣을 재료가 없어요' : `재료 ${count}개 냉장고에 넣기`}
+      </Button>
+      <p className="text-center text-xs text-[#8a8a85]">다음 화면에서 보관 위치·양·유통기한을 고친 뒤 담아요.</p>
+    </>
   )
 }
 

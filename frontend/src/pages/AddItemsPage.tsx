@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ChangeEvent, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { ApiError } from '../api/client'
 import { categoryLabels, locationLabels, unitLabels } from '../api/labels'
 import { useCreateItems, useItems, useUploadReceipt } from '../api/queries'
@@ -11,24 +11,32 @@ import Tofu from '../home/Tofu'
 import { COMMON_ITEMS, FREQUENT_COUNT, loadIngredients, searchItems, type ItemPreset } from '../items/commonItems'
 import ItemSheet, { type ItemDraft } from '../items/ItemSheet'
 import ItemThumb from '../items/ItemThumb'
+import type { ReceiptHandoff } from '../items/receiptDrafts'
+
+/** 한 번에 담기 API가 받는 최대 개수 (POST /api/items/bulk) */
+const MAX_BULK = 30
 
 /** 재료 담기: 이름으로 골라 여러 개를 한 번에 담거나, 사진(영수증)으로 담는다 */
 export default function AddItemsPage() {
   const navigate = useNavigate()
+  // 영수증 화면에서 "냉장고에 넣기"로 왔으면 읽은 재료를 담은 채로 시작한다
+  const fromReceipt = (useLocation().state as { receipt?: ReceiptHandoff } | null)?.receipt
   const [query, setQuery] = useState('')
   const [photoOpen, setPhotoOpen] = useState(false)
   // 고른 재료 (이름 기준). 검색어를 바꿔도 유지된다. 시트에서 양·유통기한 등을 정할 수 있다
-  const [picked, setPicked] = useState<ItemDraft[]>([])
+  const [picked, setPicked] = useState<ItemDraft[]>(() => fromReceipt?.drafts ?? [])
   // 시트로 자세히 정하는 중인 재료. original: 고른 목록에서 바꿀 항목의 원래 이름
   const [detail, setDetail] = useState<{ draft: ItemDraft; categoryChosen: boolean; original: string } | null>(null)
   const items = useItems()
   const createItems = useCreateItems()
   const toggle = (preset: ItemPreset) =>
-    setPicked((prev) => (prev.some((p) => p.name === preset.name) ? prev.filter((p) => p.name !== preset.name) : [...prev, draftOf(preset)]))
+    setPicked((prev) => (prev.some((p) => p.name === preset.name) ? prev.filter((p) => p.name !== preset.name) : [...prev, receiptDraft(preset) ?? draftOf(preset)]))
+  // 영수증에서 온 재료는 뺐다가 다시 담아도 영수증의 양·단위로 담는다
+  const receiptDraft = (preset: ItemPreset) => fromReceipt?.drafts.find((d) => d.name === preset.name)
   const pickedOf = (name: string) => picked.find((p) => p.name === name)
   const isPicked = (preset: ItemPreset) => pickedOf(preset.name) !== undefined
   const openDetail = (preset: ItemPreset, categoryChosen = true) =>
-    setDetail({ draft: pickedOf(preset.name) ?? draftOf(preset), categoryChosen, original: preset.name })
+    setDetail({ draft: pickedOf(preset.name) ?? receiptDraft(preset) ?? draftOf(preset), categoryChosen, original: preset.name })
   const saveDetail = (draft: ItemDraft) => {
     const original = detail?.original
     setPicked((prev) => {
@@ -40,10 +48,14 @@ export default function AddItemsPage() {
   }
   const submit = () => {
     // 유통기한을 고르지 않은 재료는 보내지 않는다. 서버가 담은 날 기준으로 추정하고, 다음 화면에서 고칠 수 있다
-    const requests = picked.map(({ name, category, unit, location, quantity, expiresOn }) => ({ name, category, unit, location, quantity, expiresOn }))
+    // 영수증에서 왔으면 영수증 구매일을 같이 보내, 유통기한을 산 날 기준으로 추정하게 한다
+    const purchasedOn = fromReceipt?.purchasedOn ?? undefined
+    const requests: NewItem[] = picked.map(({ name, category, unit, location, quantity, expiresOn }) => ({ name, category, unit, location, quantity, purchasedOn, expiresOn }))
     createItems.mutate(requests, {
-      // 이미 있던 재고와 합쳐지면 돌아온 양은 합친 양이라, 이번에 담은 양을 따로 넘긴다
-      onSuccess: (created) => navigate('/items/added', { state: { items: created, added: addedQuantities(created, requests) } }),
+      // 이미 있던 재고와 합쳐지면 돌아온 양은 합친 양이라, 이번에 담은 양을 따로 넘긴다.
+      // 영수증에서 왔으면 뒤로 가기로 영수증 재료를 다시 담지 않게 이 화면을 기록에서 바꾼다
+      onSuccess: (created) =>
+        navigate('/items/added', { replace: fromReceipt !== undefined, state: { items: created, added: addedQuantities(created, requests) } }),
     })
   }
   const trimmed = query.trim()
@@ -60,6 +72,7 @@ export default function AddItemsPage() {
   }
   // 최근 목록에 있는 재료는 자주 담는 재료에서 빼서 같은 재료가 두 번 보이지 않게 한다
   const frequent = COMMON_ITEMS.filter((preset) => !recent.some((r) => r.name === preset.name)).slice(0, FREQUENT_COUNT)
+  const tooMany = picked.length > MAX_BULK
 
   return (
     <div className="mx-auto min-h-dvh max-w-lg bg-white px-5 pb-32 pt-[max(12px,env(safe-area-inset-top))]">
@@ -123,6 +136,21 @@ export default function AddItemsPage() {
         </section>
       ) : (
         <>
+          {fromReceipt && (
+            <Section title={`영수증에서 읽은 재료${fromReceipt.storeName ? ` · ${fromReceipt.storeName}` : ''}`}>
+              <p className="mb-1 text-xs text-[#8a8a85]">이름을 눌러 보관 위치·양·유통기한을 고칠 수 있어요. 필요 없는 재료는 빼 주세요.</p>
+              {fromReceipt.drafts.map((draft) => (
+                <PresetRow
+                  key={draft.name}
+                  preset={draft}
+                  detail={pickedDetail(pickedOf(draft.name) ?? draft)}
+                  picked={isPicked(draft)}
+                  onToggle={toggle}
+                  onOpen={openDetail}
+                />
+              ))}
+            </Section>
+          )}
           <button
             type="button"
             onClick={() => setPhotoOpen(true)}
@@ -169,10 +197,11 @@ export default function AddItemsPage() {
       {picked.length > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-20 mx-auto max-w-lg bg-white/95 px-5 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-1px_0_#eeeeeb]">
           <ErrorText error={createItems.error} />
+          {tooMany && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">한 번에 {MAX_BULK}개까지 담을 수 있어요. {picked.length - MAX_BULK}개를 빼 주세요.</p>}
           <button
             type="button"
             onClick={submit}
-            disabled={createItems.isPending}
+            disabled={createItems.isPending || tooMany}
             className="mt-2 h-14 w-full rounded-2xl bg-[#111111] text-[17px] font-bold text-white disabled:opacity-50"
           >
             {createItems.isPending ? '담는 중…' : `${picked.length}개 담기`}
