@@ -157,9 +157,10 @@ public class Receipt {
 
 	/**
 	 * 확인한 인식 결과를 확정한다. 인식이 끝난 영수증만, 화면이 본 version 그대로일 때만 가능하다.
-	 * 이미 확정했으면 false: 같은 요청이 다시 와도(응답을 못 받고 다시 누름) 재고를 두 번 담지 않는다
+	 * 이미 확정했으면 false: 같은 요청이 다시 와도(응답을 못 받고 다시 누름) 재고를 두 번 담지 않는다.
+	 * 구매일을 못 읽었으면 확정한 날로 둔다 (담은 재고의 구매일, 식비 통계의 달과 맞춘다)
 	 */
-	public boolean confirm(Long expectedVersion, Long userId, Instant now) {
+	public boolean confirm(Long expectedVersion, Long userId, Instant now, LocalDate today) {
 		if (status == ReceiptStatus.CONFIRMED) {
 			return false;
 		}
@@ -170,6 +171,9 @@ public class Receipt {
 			throw new VersionConflictException();
 		}
 		this.status = ReceiptStatus.CONFIRMED;
+		if (purchasedOn == null) {
+			purchasedOn = Objects.requireNonNull(today);
+		}
 		this.confirmedAt = Objects.requireNonNull(now);
 		this.confirmedBy = userId;
 		return true;
@@ -182,6 +186,11 @@ public class Receipt {
 	/** 재고에 넣지 않는 품목(봉투 등)도 결제한 금액이라 합에 넣는다 */
 	public BigDecimal itemsTotal() {
 		return items.stream().map(ReceiptItem::getAmount).reduce(BigDecimal.ZERO, BigDecimal::add);
+	}
+
+	/** 식비로 잡는 금액: 영수증 합계(할인 반영). 합계를 못 읽었으면 품목 금액 합 */
+	public BigDecimal spendingAmount() {
+		return totalAmount != null ? totalAmount : itemsTotal();
 	}
 
 	/** 품목 금액 합과 합계가 5%보다 많이 다르면 true. 합계를 못 읽었으면 판단하지 않는다 */

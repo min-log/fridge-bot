@@ -1,8 +1,8 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type {
-  ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, NewItem, Receipt, ReceiptAccepted, ReceiptConfirmed,
-  StorageLocation,
+  ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MonthlySpending, NewItem, Receipt, ReceiptAccepted,
+  ReceiptConfirmed, StorageLocation,
 } from './types'
 
 export const keys = {
@@ -11,6 +11,7 @@ export const keys = {
   items: (location?: StorageLocation) => ['items', location ?? 'ALL'] as const,
   allItems: ['items'] as const,
   receipt: (id: number) => ['receipt', id] as const,
+  spending: (month: string) => ['spending', month] as const,
 }
 
 export function useMe() {
@@ -118,6 +119,15 @@ export const useUploadReceipt = () =>
     },
   })
 
+/** month 예: 2026-12. 이전 달로 넘겨도 앞 결과를 보여 주며 불러온다 */
+export function useSpending(month: string) {
+  return useQuery({
+    queryKey: keys.spending(month),
+    queryFn: () => api<MonthlySpending>('GET', `/api/spending?month=${month}`),
+    placeholderData: keepPreviousData,
+  })
+}
+
 /** 확정: 고른 재료를 재고에 담고 영수증을 지출로 잡는다 (한 번만, 다시 보내도 결과가 같다) */
 export function useConfirmReceipt() {
   const qc = useQueryClient()
@@ -125,7 +135,7 @@ export function useConfirmReceipt() {
     mutationFn: ({ id, version, items }: { id: number; version: number; items: ConfirmItem[] }) =>
       api<ReceiptConfirmed>('POST', `/api/receipts/${id}/confirm`, { version, items }),
     onSuccess: (confirmed) => qc.setQueryData(keys.receipt(confirmed.receipt.id), confirmed.receipt),
-    onSettled: () => qc.invalidateQueries({ queryKey: keys.allItems }),
+    onSettled: () => Promise.all([qc.invalidateQueries({ queryKey: keys.allItems }), qc.invalidateQueries({ queryKey: ['spending'] })]),
   })
 }
 

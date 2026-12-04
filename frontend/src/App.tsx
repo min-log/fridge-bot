@@ -9,6 +9,7 @@ import AddedItemsPage from './pages/AddedItemsPage'
 import AddItemsPage from './pages/AddItemsPage'
 import OAuthCallbackPage from './pages/OAuthCallbackPage'
 import ReceiptPage from './pages/ReceiptPage'
+import SpendingPage from './pages/SpendingPage'
 
 export default function App() {
   return (
@@ -21,6 +22,7 @@ export default function App() {
         <Route path="items/add" element={<AddItemsPage />} />
         <Route path="items/added" element={<AddedItemsPage />} />
         <Route path="receipts/:id" element={<ReceiptPage />} />
+        <Route path="spending" element={<SpendingPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
