@@ -1,0 +1,45 @@
+# 운영 웹 서버. DOMAIN은 서버의 .env에서 받는다 (예: fridge.example.com).
+# 인증서는 Caddy가 Let's Encrypt로 자동 발급·갱신한다 (80·443 포트가 열려 있어야 함).
+{$DOMAIN} {
+	encode zstd gzip
+
+	# 백엔드가 처리하는 주소. Host를 바꾸지 않고 넘겨, 백엔드가 OAuth 콜백 주소를 이 도메인으로 만든다 (ADR 0014)
+	@backend path /api/* /oauth2/* /login/oauth2/*
+	handle @backend {
+		# 영수증 이미지 10MB + 여유
+		request_body {
+			max_size 12MB
+		}
+		reverse_proxy app:8080
+	}
+
+	# 헬스 체크는 서버 안에서만 (deploy.sh). 밖에서는 앱 화면 대신 404
+	handle /actuator/* {
+		respond 404
+	}
+
+	handle {
+		root * /srv
+		# 화면 주소(/items/add 등)는 index.html로
+		try_files {path} /index.html
+		file_server
+	}
+
+	# 파일 이름에 해시가 붙은 빌드 결과는 오래 캐시하고, 나머지(화면 주소로 오는 index.html, 서비스 워커 등)는 매번 확인한다
+	@hashed path /assets/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	@unhashed not path /assets/* /api/* /oauth2/* /login/oauth2/*
+	header @unhashed Cache-Control "no-cache"
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

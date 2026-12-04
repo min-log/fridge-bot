@@ -1,0 +1,11 @@
+# web.Dockerfile은 저장소 루트를 빌드 위치로 쓴다. 필요한 것(frontend, deploy/Caddyfile)만 남긴다
+**/node_modules
+**/dist
+**/.gradle
+**/build
+backend
+docs
+tools
+.git
+.env
+.env.*
