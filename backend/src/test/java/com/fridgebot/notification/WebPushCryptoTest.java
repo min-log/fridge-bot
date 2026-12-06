@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 class WebPushCryptoTest {
 
-	// RFC 8291 부록 A의 예시 값
+	// RFC 8291 부록 A의 공개 예시 값 (실제 키 아님)
 	static final String PLAINTEXT = "When I grow up, I want to be a watermelon";
 
 	static final String AS_PRIVATE = "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw";
@@ -28,7 +28,7 @@ class WebPushCryptoTest {
 
 	static final String UA_PUBLIC = "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4";
 
-	static final String AUTH_SECRET = "BTBZMqHH6r4Tts7J_aSIgg";
+	static final String AUTH_SECRET = "BTBZMqHH6r4Tts7J_aSIgg"; // gitleaks:allow (RFC 8291 공개 예시 값)
 
 	static final String SALT = "DGv6ra1nlYgDCS1FRnbzlw";
 
