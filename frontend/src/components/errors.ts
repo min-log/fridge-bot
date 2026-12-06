@@ -14,11 +14,17 @@ const messages: Record<string, string> = {
   IMAGE_REQUIRED: '사진을 골라 주세요.',
   RECEIPT_UPLOAD_IN_PROGRESS: '같은 사진을 올리는 중이에요. 잠시 후 다시 시도해 주세요.',
   RECEIPT_NOT_RETRYABLE: '지금은 다시 읽을 수 없어요.',
+  PUSH_NOT_SUBSCRIBED: '알림을 켠 기기가 없어요. 알림을 다시 켜 주세요.',
+  INVALID_PUSH_SUBSCRIPTION: '이 브라우저의 알림 정보를 등록하지 못했어요.',
 }
+
+/** 문구를 그대로 사용자에게 보여 줄 오류 (서버 오류가 아닌 브라우저 쪽 이유) */
+export class UserFacingError extends Error {}
 
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     return (error.code && messages[error.code]) ?? error.message
   }
+  if (error instanceof UserFacingError) return error.message
   return '연결에 실패했어요. 잠시 후 다시 시도해 주세요.'
 }

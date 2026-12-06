@@ -136,3 +136,13 @@ export interface Problem {
   /** DUPLICATE_RECEIPT: 이미 올린 영수증 id */
   receiptId?: number
 }
+
+/** GET /api/push/vapid-public-key */
+export interface VapidPublicKey {
+  publicKey: string
+}
+
+/** POST /api/push/test: 시험 알림을 받은 기기 수 */
+export interface PushTestResult {
+  sent: number
+}

@@ -10,6 +10,9 @@ ANTHROPIC_API_KEY: test-anthropic-key
 AI_RECEIPT_MODEL: claude-haiku-5-5
 AI_MONTHLY_BUDGET_USD: 5
 RECEIPT_UPLOAD_DIR: build/test-uploads
+# 테스트 전용 VAPID 키 (./gradlew vapidKeys로 만든 것. 운영에서 쓰지 않음)
+VAPID_PUBLIC_KEY: BCOPUszFrYmPchHm7_3kcQMbkvAp240usJZ7dhX0G3-K9jCnrBfAWH2JXZAv8drQjfWt0AzaY5BLtaUfWaYYwN4
+VAPID_PRIVATE_KEY: QiVphBZyCSxZ6_rMAqg80ykkzRGveT1NFvDcVeOHxfA # gitleaks:allow
 app:
   ai:
     # 테스트에서는 재시도 대기 없이

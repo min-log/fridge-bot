@@ -84,3 +84,10 @@ tasks.named('jacocoTestReport') {
 		html.required = true
 	}
 }
+
+tasks.register('vapidKeys', JavaExec) {
+	description = 'Web Push용 VAPID 키 한 쌍을 만든다 (서버 .env의 VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY)'
+	group = 'application'
+	classpath = sourceSets.main.runtimeClasspath
+	mainClass = 'com.fridgebot.notification.VapidKeyGenerator'
+}

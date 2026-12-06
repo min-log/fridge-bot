@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { useHousehold, useMe, useRegenerateInviteCode } from '../api/queries'
 import { useAuth } from '../auth/useAuth'
 import { Button, ErrorText } from '../components/ui'
+import PushSetting from './PushSetting'
 import Sheet from './Sheet'
 
 function inviteLink(code: string) {
@@ -90,13 +91,15 @@ export default function SettingsSheet({ onClose }: { onClose: () => void }) {
           )}
         </section>
 
+        <PushSetting />
+
         <Link to="/spending" className="flex min-h-[54px] items-center rounded-2xl bg-white px-4 font-semibold">
           <span className="flex-1">식비 통계</span>
           <span aria-hidden="true" className="text-[#8a8a85]">›</span>
         </Link>
 
         <section className="overflow-hidden rounded-2xl bg-white">
-          {['임박 알림', '기본 보관 기간', '가구 나가기'].map((label) => (
+          {['기본 보관 기간', '가구 나가기'].map((label) => (
             <div key={label} className="flex min-h-[54px] items-center border-b border-[#f0f0ed] px-4 last:border-b-0">
               <span className="flex-1">{label}</span>
               <span className="text-[13px] text-[#8a8a85]">준비 중</span>

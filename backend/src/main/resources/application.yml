@@ -72,6 +72,12 @@ app:
   receipt:
     upload-dir: ${RECEIPT_UPLOAD_DIR}
     image-retention: 90d
+  push:
+    # 만들기: ./gradlew vapidKeys. 바꾸면 기존 구독이 모두 무효가 된다
+    vapid-public-key: ${VAPID_PUBLIC_KEY}
+    vapid-private-key: ${VAPID_PRIVATE_KEY}
+    # 푸시 서비스가 문제가 생기면 연락할 주소. 서비스 주소를 쓴다
+    subject: ${APP_FRONTEND_URL}
 
 server:
   shutdown: graceful

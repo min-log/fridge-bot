@@ -36,6 +36,8 @@ export default defineConfig({
         // 화면 이동은 index.html로 처리하되, 서버가 처리해야 하는 주소는 서비스 워커가 가로채지 않게 한다.
         // (빠지면 "구글로 로그인"이 서버로 가지 않고 앱 화면이 다시 뜬다)
         navigateFallbackDenylist: [/^\/api\//, /^\/oauth2\//, /^\/login\/oauth2\//, /^\/actuator\//],
+        // 유통기한 알림(Web Push) 받기·누르기 처리 (public/push-sw.js)
+        importScripts: ['push-sw.js'],
       },
     }),
   ],
