@@ -1,0 +1,2 @@
+# RFC 8291 부록 A의 공개 예시 값(auth secret). 실제 키가 아니며, 이후 커밋에서는 gitleaks:allow로 표시함
+f473a9428f5df5f535e43e355ca7980d4cade10f:backend/src/test/java/com/fridgebot/notification/WebPushCryptoTest.java:generic-api-key:31
