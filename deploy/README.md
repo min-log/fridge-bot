@@ -30,7 +30,7 @@ main에 들어온 변경은 GitHub Actions(`.github/workflows/deploy.yml`)가 �
    sudo fallocate -l 1G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
    echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
    ```
-5. **`.env`**: `mkdir ~/fridge-bot`, `server.env.example`을 `~/fridge-bot/.env`로 복사해 값을 채우고 `chmod 600 ~/fridge-bot/.env`.
+5. **`.env`**: `mkdir ~/fridge-bot`, `server.env.example`을 `~/fridge-bot/.env`로 복사해 값을 채우고 `chmod 600 ~/fridge-bot/.env`. VAPID 키(유통기한 알림)는 내 컴퓨터의 `backend`에서 `./gradlew vapidKeys`로 만든 두 줄을 넣는다.
 6. **소셜 로그인 콜백 등록**: 구글·카카오 개발자 콘솔에 `https://{DOMAIN}/login/oauth2/code/google`, `.../kakao`를 추가한다. 카카오는 사이트 도메인에 `https://{DOMAIN}`도 등록한다.
 7. **배포용 SSH 키**: 내 컴퓨터에서 배포 전용 키를 만들고 공개키를 서버에 등록한다.
    ```bash

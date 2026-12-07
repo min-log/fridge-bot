@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Me, Receipt } from './api/types'
 import { EMPTY_LINE } from './home/tofuLines'
 import { renderApp } from './test/render'
@@ -721,5 +721,143 @@ describe('식비 통계', () => {
     expect(await screen.findByText('이 달에 기록한 식비가 없어요')).toBeInTheDocument()
     expect(months[1]).not.toEqual(months[0])
     expect(months[0]).toMatch(/^\d{4}-\d{2}$/)
+  })
+})
+
+describe('유통기한 알림', () => {
+  // 테스트 전용 VAPID 공개키 (백엔드 application-test.yml과 같은 값)
+  const PUBLIC_KEY = 'BCOPUszFrYmPchHm7_3kcQMbkvAp240usJZ7dhX0G3-K9jCnrBfAWH2JXZAv8drQjfWt0AzaY5BLtaUfWaYYwN4'
+  const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc'
+  const keyBytes = () => Uint8Array.from(atob(PUBLIC_KEY.replace(/-/g, '+').replace(/_/g, '/') + '='), (c) => c.charCodeAt(0))
+
+  /** jsdom에는 서비스 워커·PushManager·Notification이 없어 흉내 낸다 */
+  function fakeBrowserPush({ permission = 'default', grant = true, subscribed = false } = {}) {
+    let current: object | null = null
+    const subscription = {
+      endpoint: ENDPOINT,
+      options: { applicationServerKey: keyBytes().buffer },
+      toJSON: () => ({ endpoint: ENDPOINT, expirationTime: null, keys: { p256dh: 'p256dh-key', auth: 'auth-key' } }),
+      unsubscribe: vi.fn(async () => {
+        current = null
+        return true
+      }),
+    }
+    if (subscribed) current = subscription
+    const pushManager = {
+      getSubscription: vi.fn(async () => current),
+      subscribe: vi.fn(async () => {
+        current = subscription
+        return subscription
+      }),
+    }
+    Object.defineProperty(navigator, 'serviceWorker', { value: { ready: Promise.resolve({ pushManager }) }, configurable: true })
+    vi.stubGlobal('PushManager', function PushManager() {})
+    const notification = {
+      permission,
+      requestPermission: vi.fn(async () => {
+        notification.permission = grant ? 'granted' : 'denied'
+        return notification.permission
+      }),
+    }
+    vi.stubGlobal('Notification', notification)
+    return { pushManager, subscription, notification }
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    delete (navigator as { serviceWorker?: unknown }).serviceWorker
+  })
+
+  function openSettings(extra: Parameters<typeof server.use> = []) {
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([])),
+      http.get('/api/households/me', () =>
+        HttpResponse.json({ id: 1, name: '우리 집', inviteCode: 'ABCD2345', inviteCodeExpiresAt: '2026-12-08T00:00:00Z', members: [] }),
+      ),
+      ...extra,
+    )
+    const user = userEvent.setup()
+    renderApp('/')
+    return user
+  }
+
+  it('켜면 권한을 묻고 서버 키로 구독해 등록하고, 시험 알림을 보낸 뒤 끌 수 있다', async () => {
+    const { pushManager, subscription } = fakeBrowserPush()
+    const registered: unknown[] = []
+    const removed: unknown[] = []
+    const user = openSettings([
+      http.get('/api/push/vapid-public-key', () => HttpResponse.json({ publicKey: PUBLIC_KEY })),
+      http.post('/api/push/subscriptions', async ({ request }) => {
+        registered.push(await request.json())
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.delete('/api/push/subscriptions', async ({ request }) => {
+        removed.push(await request.json())
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.post('/api/push/test', () => HttpResponse.json({ sent: 1 })),
+    ])
+
+    await user.click(await screen.findByRole('button', { name: '설정' }))
+    const toggle = await screen.findByRole('switch', { name: '유통기한 알림' })
+    await waitFor(() => expect(toggle).toBeEnabled())
+    expect(toggle).not.toBeChecked()
+
+    await user.click(toggle)
+
+    await waitFor(() => expect(toggle).toBeChecked())
+    expect(pushManager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: keyBytes() })
+    expect(registered).toEqual([{ endpoint: ENDPOINT, expirationTime: null, keys: { p256dh: 'p256dh-key', auth: 'auth-key' } }])
+
+    await user.click(screen.getByRole('button', { name: '시험 알림 보내기' }))
+    expect(await screen.findByText('시험 알림을 보냈어요')).toBeInTheDocument()
+
+    await user.click(toggle)
+
+    await waitFor(() => expect(toggle).not.toBeChecked())
+    expect(removed).toEqual([{ endpoint: ENDPOINT }])
+    expect(subscription.unsubscribe).toHaveBeenCalled()
+  })
+
+  it('알림 권한을 거절하면 브라우저 설정에서 허용하라고 알려 준다', async () => {
+    const { pushManager } = fakeBrowserPush({ grant: false })
+    const user = openSettings()
+
+    await user.click(await screen.findByRole('button', { name: '설정' }))
+    const toggle = await screen.findByRole('switch', { name: '유통기한 알림' })
+    await waitFor(() => expect(toggle).toBeEnabled())
+    await user.click(toggle)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('브라우저 설정에서 이 사이트의 알림을 허용해 주세요')
+    expect(toggle).not.toBeChecked()
+    expect(pushManager.subscribe).not.toHaveBeenCalled()
+  })
+
+  it('이 브라우저가 이미 구독 중이면 켜진 상태로 보여 주고 지금 계정으로 다시 등록한다', async () => {
+    fakeBrowserPush({ permission: 'granted', subscribed: true })
+    const registered: unknown[] = []
+    const user = openSettings([
+      http.post('/api/push/subscriptions', async ({ request }) => {
+        registered.push(await request.json())
+        return new HttpResponse(null, { status: 204 })
+      }),
+    ])
+
+    await user.click(await screen.findByRole('button', { name: '설정' }))
+
+    await waitFor(() => expect(screen.getByRole('switch', { name: '유통기한 알림' })).toBeChecked())
+    expect(registered.length).toBeGreaterThan(0)
+  })
+
+  it('알림을 지원하지 않는 iPhone Safari 탭에서는 홈 화면에 추가하라고 안내한다', async () => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')
+    const user = openSettings()
+
+    await user.click(await screen.findByRole('button', { name: '설정' }))
+
+    expect(await screen.findByText(/홈 화면에 추가로 설치한 앱에서 켤 수 있어요/)).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
   })
 })
