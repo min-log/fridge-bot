@@ -146,3 +146,43 @@ export interface VapidPublicKey {
 export interface PushTestResult {
   sent: number
 }
+
+/** PUBLIC_DB 식약처 조리식품의 레시피 DB, GENERATED AI가 정리한 레시피, USER 직접 등록 */
+export type RecipeSource = 'PUBLIC_DB' | 'GENERATED' | 'USER'
+
+/** GET /api/recipes 의 한 줄. ingredientCount 중 ownedCount개가 냉장고에 있다 */
+export interface RecipeSummary {
+  id: number
+  title: string
+  category: string | null
+  source: RecipeSource
+  ingredientCount: number
+  ownedCount: number
+}
+
+export interface RecipePage {
+  items: RecipeSummary[]
+  hasNext: boolean
+}
+
+/** 나누지 못한 줄은 name이 null이고 rawText만 보여 준다 */
+export interface RecipeIngredient {
+  section: string | null
+  name: string | null
+  amountText: string | null
+  rawText: string
+  owned: boolean
+}
+
+/** GET /api/recipes/{id} */
+export interface RecipeDetail {
+  id: number
+  title: string
+  category: string | null
+  source: RecipeSource
+  attribution: string | null
+  ingredients: RecipeIngredient[]
+  ingredientCount: number
+  ownedCount: number
+  steps: string[]
+}

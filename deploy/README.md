@@ -49,7 +49,14 @@ main에 들어온 변경은 GitHub Actions(`.github/workflows/deploy.yml`)가 �
 
    개인키는 Secrets에 넣은 뒤 내 컴퓨터에서 지운다.
 9. **첫 배포**: Actions → deploy → Run workflow. 끝나면 GitHub Packages에서 `fridge-bot-app`, `fridge-bot-web` 패키지가 생긴다. 저장소가 공개라 **두 패키지의 공개 범위를 Public으로 바꾼다** (Package settings → Change visibility). 비공개로 두려면 서버에서 `read:packages` 권한 토큰으로 `docker login ghcr.io`를 한다. 바꾼 뒤 Run workflow를 한 번 더 누른다.
-10. **백업 등록**: `crontab -e`에 `30 4 * * * /home/ubuntu/fridge-bot/backup.sh >> /home/ubuntu/fridge-bot/backups/backup.log 2>&1`
+10. **레시피 적재** (한 번, 원본이 바뀌면 다시): [식품안전나라](https://www.foodsafetykorea.go.kr/api/main.do)에서 "조리식품의 레시피 DB"(COOKRCP01) 인증키를 받아 `.env`의 `FOODSAFETY_API_KEY`에 넣고 서버에서 실행한다. 다시 돌려도 원본 번호로 찾아 고치므로 중복되지 않는다.
+    ```bash
+    cd ~/fridge-bot
+    IMAGE_TAG=$(cat .deployed-tag) docker compose run --rm app --import-recipes --import-limit=5   # 먼저 5건만
+    IMAGE_TAG=$(cat .deployed-tag) docker compose run --rm app --import-recipes                   # 전체
+    ```
+    끝나면 로그에 "재료 나누기: N줄 중 이름 …(%)"가 나온다. 이 숫자를 `docs/결과.md`에 남긴다. https로 연결되지 않으면 `--app.recipe.public-api-base-url=http://openapi.foodsafetykorea.go.kr/api`를 덧붙인다.
+11. **백업 등록**: `crontab -e`에 `30 4 * * * /home/ubuntu/fridge-bot/backup.sh >> /home/ubuntu/fridge-bot/backups/backup.log 2>&1`
 
 ## 평소
 

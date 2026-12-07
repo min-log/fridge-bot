@@ -1,0 +1,37 @@
+package com.fridgebot.recipe;
+
+import java.util.List;
+
+/** 레시피 API 응답 */
+public final class RecipeViews {
+
+	/** 공공 레시피 DB의 출처 표시 (이용 조건) */
+	public static final String PUBLIC_DB_ATTRIBUTION = "식품의약품안전처 조리식품의 레시피 DB";
+
+	private RecipeViews() {
+	}
+
+	/**
+	 * @param ingredientCount 이름을 나눈 재료 수
+	 * @param ownedCount 그중 우리 냉장고에 있는 재료 수
+	 */
+	public record Summary(Long id, String title, String category, RecipeSource source, int ingredientCount,
+			int ownedCount) {
+	}
+
+	public record Page(List<Summary> items, boolean hasNext) {
+	}
+
+	/**
+	 * @param name 나누지 못한 줄은 null (rawText만 보여 줌)
+	 * @param owned 우리 냉장고에 있는지 (물처럼 늘 있는 것도 true)
+	 */
+	public record Ingredient(String section, String name, String amountText, String rawText, boolean owned) {
+	}
+
+	/** @param attribution 출처 표시. 공공 레시피 DB면 기관·DB 이름 */
+	public record Detail(Long id, String title, String category, RecipeSource source, String attribution,
+			List<Ingredient> ingredients, int ingredientCount, int ownedCount, List<String> steps) {
+	}
+
+}
