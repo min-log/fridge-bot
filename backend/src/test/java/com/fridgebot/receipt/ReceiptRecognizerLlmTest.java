@@ -17,6 +17,7 @@ import java.util.stream.Stream;
 
 import com.fridgebot.TestcontainersConfiguration;
 import com.fridgebot.ai.AiProperties;
+import com.fridgebot.ai.AiProvider;
 import com.fridgebot.ai.AiUsageLog;
 import com.fridgebot.ai.AiUsageLogRepository;
 import com.fridgebot.receipt.ReceiptRecognizer.RecognitionFailedException;
@@ -31,8 +32,9 @@ import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 실제 Claude API로 영수증을 인식하고, 인식 방식(사진 / OCR 글자)과 모델을 나란히 비교한다.
- * 비용이 들어 CI에서 빼고 손으로만 돌린다. 사용법은 tools/receipt-ocr/README.md.
+ * 실제 AI(Claude API 또는 AI_CHAT_PROVIDER=ollama면 로컬 Ollama)로 영수증을 인식하고,
+ * 인식 방식(사진 / OCR 글자)과 모델을 나란히 비교한다.
+ * 비용이 들거나 로컬 모델이 필요해 CI에서 빼고 손으로만 돌린다. 사용법은 tools/receipt-ocr/README.md.
  * <ul>
  * <li>RECEIPT_SAMPLES_DIR: 영수증 사진 폴더 (저장소 밖. 개인 정보라 저장소에 두지 않는다)</li>
  * <li>RECEIPT_COMPARE: 비교할 방식, 쉼표로 구분. {@code image:모델} 또는 {@code ocr:모델}.
@@ -113,8 +115,8 @@ class ReceiptRecognizerLlmTest {
 	@Test
 	void compareRecognitionModes() throws IOException {
 		String dir = System.getenv("RECEIPT_SAMPLES_DIR");
-		assumeTrue(dir != null && System.getenv("ANTHROPIC_API_KEY") != null,
-				"RECEIPT_SAMPLES_DIR, ANTHROPIC_API_KEY가 없어 건너뜀");
+		boolean keyReady = aiProperties.provider() == AiProvider.OLLAMA || System.getenv("ANTHROPIC_API_KEY") != null;
+		assumeTrue(dir != null && keyReady, "RECEIPT_SAMPLES_DIR, ANTHROPIC_API_KEY(Claude일 때)가 없어 건너뜀");
 		String compare = System.getenv("RECEIPT_COMPARE");
 		List<Mode> modes = compare == null || compare.isBlank() ? List.of(new Mode("image", aiProperties.receiptModel()))
 				: Arrays.stream(compare.split(",")).map(Mode::parse).toList();

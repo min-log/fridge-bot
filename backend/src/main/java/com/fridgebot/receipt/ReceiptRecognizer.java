@@ -13,10 +13,10 @@ import com.fridgebot.ai.AiRequest;
 import com.fridgebot.inventory.ItemCategory;
 import com.fridgebot.inventory.QuantityUnit;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.content.Media;
 import org.springframework.stereotype.Component;
@@ -24,7 +24,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 영수증 이미지를 Claude에 보내 구조화 출력(JSON 스키마)으로 품목을 받는다.
+ * 영수증 이미지를 AI(Claude 또는 로컬 Ollama, ADR 0023)에 보내 구조화 출력(JSON 스키마)으로 품목을 받는다.
  * 호출 제한·재시도·사용량 기록은 {@link AiGateway}가 맡는다.
  */
 @Slf4j
@@ -75,11 +75,7 @@ public class ReceiptRecognizer {
 
 	/** 모델과 입력(사진 또는 OCR 글자)을 바꿔 비교할 수 있게 나눠 둔다 (ReceiptRecognizerLlmTest) */
 	ReceiptParseResult recognize(Long householdId, Long userId, String model, UserMessage user) {
-		AnthropicChatOptions options = AnthropicChatOptions.builder()
-			.model(model)
-			.maxTokens(MAX_TOKENS)
-			.outputSchema(outputSchema)
-			.build();
+		ChatOptions options = properties.provider().structuredOptions(model, MAX_TOKENS, outputSchema);
 		Prompt prompt = new Prompt(List.of(new SystemMessage(SYSTEM_PROMPT), user), options);
 
 		ChatResponse response;

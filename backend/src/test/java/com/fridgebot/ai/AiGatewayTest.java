@@ -45,7 +45,7 @@ class AiGatewayTest {
 
 	@BeforeEach
 	void setUp() {
-		AiProperties properties = new AiProperties("claude-opus-5-5", new BigDecimal("5"),
+		AiProperties properties = new AiProperties(AiProvider.ANTHROPIC, "claude-opus-5-5", new BigDecimal("5"),
 				List.of(Duration.ZERO, Duration.ZERO));
 		gateway = new AiGateway(chatModel, logs, mock(StringRedisTemplate.class), properties,
 				Clock.fixed(NOW, ZoneOffset.UTC));

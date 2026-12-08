@@ -37,6 +37,8 @@ dependencies {
 	implementation 'org.flywaydb:flyway-database-postgresql'
 	// Claude 호출. 공식 Anthropic Java SDK(com.anthropic) 위에서 동작함 (ADR 0016)
 	implementation 'org.springframework.ai:spring-ai-starter-model-anthropic'
+	// 로컬 비전 모델(Ollama)로도 영수증을 읽을 수 있게 함. 어느 쪽을 쓸지는 AI_CHAT_PROVIDER (ADR 0023)
+	implementation 'org.springframework.ai:spring-ai-starter-model-ollama'
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'org.postgresql:postgresql'
 	annotationProcessor 'org.projectlombok:lombok'
