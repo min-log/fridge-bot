@@ -572,9 +572,11 @@ describe('재료 담기', () => {
     expect(await screen.findByText('두부가 영수증을 읽고 있어요')).toBeInTheDocument()
     const list = await screen.findByRole('list', { name: '읽은 품목' }, { timeout: 4000 })
     expect(within(list).getAllByRole('listitem')).toHaveLength(3)
-    expect(within(list).getByText('재고 제외')).toBeInTheDocument()
-    expect(screen.getByText(/동네마트/).nextElementSibling).toHaveTextContent('재료 2개')
-    expect(screen.getByRole('button', { name: '재료 2개 냉장고에 넣기' })).toBeEnabled()
+    // 처음에는 모두 체크. AI가 식품이 아니라고 본 품목은 표시만 한다
+    expect(within(list).getAllByRole('checkbox', { checked: true })).toHaveLength(3)
+    expect(within(list).getByText('식품 아닐 수 있음')).toBeInTheDocument()
+    expect(screen.getByText(/동네마트/).nextElementSibling).toHaveTextContent('품목 3개')
+    expect(screen.getByRole('button', { name: '재료 3개 냉장고에 넣기' })).toBeEnabled()
     // 테스트 환경(jsdom → Node fetch)에서는 파일 이름이 'blob'으로 바뀌고, Node 24에서는 파일 내용도 비어서 전달돼
     // 필드 이름과 형식만 본다
     expect(uploaded).toContain('name="image"')
@@ -613,7 +615,10 @@ describe('재료 담기', () => {
     const user = userEvent.setup()
     renderApp('/receipts/7')
 
-    await user.click(await screen.findByRole('button', { name: '재료 2개 냉장고에 넣기' }))
+    // 체크를 풀면 버튼 개수와 넘기는 재료에서 빠진다
+    await user.click(await screen.findByRole('checkbox', { name: '종량제봉투 냉장고에 넣기' }))
+    expect(screen.getByRole('checkbox', { name: '종량제봉투 냉장고에 넣기' })).not.toBeChecked()
+    await user.click(screen.getByRole('button', { name: '재료 2개 냉장고에 넣기' }))
 
     const section = await screen.findByRole('region', { name: '영수증에서 읽은 재료 · 동네마트' })
     expect(within(section).getByRole('button', { name: '두부 담기' })).toHaveAttribute('aria-pressed', 'true')
@@ -635,7 +640,7 @@ describe('재료 담기', () => {
     })
   })
 
-  it('넣을 재료가 없는 영수증은 지출로만 확정한다', async () => {
+  it('넣을 품목을 모두 빼면 지출로만 확정한다', async () => {
     let confirmBody: unknown = null
     const onlyBag = receipt({ items: [receipt().items[2]] })
     server.use(
@@ -649,7 +654,9 @@ describe('재료 담기', () => {
     const user = userEvent.setup()
     renderApp('/receipts/7')
 
-    await user.click(await screen.findByRole('button', { name: '지출로만 기록하기' }))
+    expect(await screen.findByRole('button', { name: '재료 1개 냉장고에 넣기' })).toBeInTheDocument()
+    await user.click(screen.getByRole('checkbox', { name: '종량제봉투 냉장고에 넣기' }))
+    await user.click(screen.getByRole('button', { name: '지출로만 기록하기' }))
 
     expect(await screen.findByText('냉장고에 넣고 지출로 기록한 영수증이에요')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '지출로만 기록하기' })).not.toBeInTheDocument()

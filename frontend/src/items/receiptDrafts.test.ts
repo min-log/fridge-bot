@@ -42,6 +42,18 @@ describe('receiptDrafts', () => {
     expect(drafts).toEqual([{ name: '우유', category: 'DAIRY', unit: 'PIECE', location: 'FRIDGE', quantity: 2 }])
   })
 
+  it('고른 품목(id)을 주면 재고 제외 여부와 상관없이 그 품목만 쓴다', () => {
+    const drafts = receiptDrafts(
+      receipt([
+        line(1, { name: '우유', category: 'DAIRY' }),
+        line(2, { name: '마늘', category: 'ETC', excluded: true }),
+      ]),
+      [],
+      new Set([2]),
+    )
+    expect(drafts.map((d) => d.name)).toEqual(['마늘'])
+  })
+
   it('보관 위치는 이름이 같은 재료에서 가져오고, 없으면 분류로 정한다', () => {
     const drafts = receiptDrafts(
       receipt([

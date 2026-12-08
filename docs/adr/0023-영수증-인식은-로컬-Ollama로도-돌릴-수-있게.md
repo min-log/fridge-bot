@@ -40,4 +40,5 @@
 ## 결과
 - 의존성 `spring-ai-starter-model-ollama` 추가. 임베딩 자동 설정은 끈다(`spring.ai.model.embedding: none`). 11주차 임베딩에서 다시 정한다.
 - `ai/AiProvider`(호출 옵션, 비용), `AiProperties.provider`, `AiGateway`의 Ollama 오류 분류.
+- 영수증 화면: 품목마다 체크로 냉장고에 넣을지 고른다(처음엔 모두 체크). AI가 식품이 아니라고 본 품목은 "식품 아닐 수 있음"으로 표시만 한다. 작은 모델이 식재료를 자주 빼서, 고르는 일은 사람에게 둔다. 모두 풀면 지출로만 기록한다.
 - 아직 확인하지 않은 것: 실제 영수증에서 로컬 모델의 정확도와 시간. 비교 도구로 재서 `docs/결과.md`에 남긴다.

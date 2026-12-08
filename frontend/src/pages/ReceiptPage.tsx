@@ -50,13 +50,30 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
   }
   if (receipt.status === 'FAILED') return <Failed receipt={receipt} />
 
-  const food = receipt.items.filter((i) => !i.excluded)
+  return <ParsedReceipt receipt={receipt} />
+}
+
+/**
+ * 읽은 품목마다 체크로 냉장고에 넣을지 고른다. 처음에는 모두 체크되어 있다.
+ * AI가 먹는 것이 아니라고 본 품목(excluded)은 표시만 하고 고르는 건 사람이 한다. 작은 모델은 식재료도 자주 빼서다 (ADR 0023)
+ */
+function ParsedReceipt({ receipt }: { receipt: Receipt }) {
+  const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set(receipt.items.map((i) => i.id)))
+  const confirmed = receipt.status === 'CONFIRMED'
+  const toggle = (id: number) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  const count = receipt.items.filter((i) => selected.has(i.id)).length
   return (
     <div>
       <div className="rounded-2xl bg-[#f4f4f2] p-4">
         <p className="font-bold">{receipt.storeName ?? '가게 이름 없음'}</p>
         <p className="text-sm text-[#6b6b66]">
-          {receipt.purchasedOn ?? '구매일 모름'} · 재료 {food.length}개
+          {receipt.purchasedOn ?? '구매일 모름'} · 품목 {receipt.items.length}개
           {receipt.totalAmount !== null && ` · 합계 ${won(receipt.totalAmount)}`}
         </p>
       </div>
@@ -65,37 +82,59 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
           품목 금액 합({won(receipt.itemsTotal)})이 합계와 달라요. 빠지거나 잘못 읽은 품목이 있는지 확인해 주세요.
         </p>
       )}
+      {!confirmed && <p className="mt-3 text-xs text-[#8a8a85]">냉장고에 넣지 않을 품목은 체크를 풀어 주세요.</p>}
       <ul className="mt-2" aria-label="읽은 품목">
-        {receipt.items.map((item) => (
-          <li key={item.id} className={`flex min-h-16 items-center gap-3 border-b border-[#eeeeeb] ${item.excluded ? 'opacity-50' : ''}`}>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold">
-                {item.name}
-                {item.excluded && <span className="ml-1.5 text-xs font-medium text-[#8a8a85]">재고 제외</span>}
+        {receipt.items.map((item) => {
+          const checked = selected.has(item.id)
+          const row = (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">
+                  {item.name}
+                  {item.excluded && <span className="ml-1.5 text-xs font-medium text-[#8a8a85]">식품 아닐 수 있음</span>}
+                </span>
+                <span className="block truncate text-xs text-[#8a8a85]">
+                  {item.rawName} · {categoryLabels[item.category]}
+                </span>
               </span>
-              <span className="block truncate text-xs text-[#8a8a85]">
-                {item.rawName} · {categoryLabels[item.category]}
+              <span className="shrink-0 text-right text-sm">
+                <span className="block">
+                  {item.quantity}
+                  {unitLabels[item.unit]}
+                </span>
+                <span className="block text-xs text-[#8a8a85]">{won(item.amount)}</span>
               </span>
-            </span>
-            <span className="shrink-0 text-right text-sm">
-              <span className="block">
-                {item.quantity}
-                {unitLabels[item.unit]}
-              </span>
-              <span className="block text-xs text-[#8a8a85]">{won(item.amount)}</span>
-            </span>
-          </li>
-        ))}
+            </>
+          )
+          return (
+            <li key={item.id} className="border-b border-[#eeeeeb]">
+              {confirmed ? (
+                <div className="flex min-h-16 items-center gap-3">{row}</div>
+              ) : (
+                <label className={`flex min-h-16 cursor-pointer items-center gap-3 ${checked ? '' : 'opacity-50'}`}>
+                  {row}
+                  <input
+                    type="checkbox"
+                    className="size-5 shrink-0 accent-[#111]"
+                    checked={checked}
+                    onChange={() => toggle(item.id)}
+                    aria-label={`${item.name} 냉장고에 넣기`}
+                  />
+                </label>
+              )}
+            </li>
+          )
+        })}
       </ul>
       <div className="mt-6 space-y-2">
         {receipt.status === 'CONFIRMED' ? (
           <p role="status" className="rounded-xl bg-[#f4f4f2] px-3 py-3 text-center text-sm font-semibold">
             냉장고에 넣고 지출로 기록한 영수증이에요
           </p>
-        ) : food.length === 0 ? (
+        ) : count === 0 ? (
           <SpendingOnly receipt={receipt} />
         ) : (
-          <ToAddItems receipt={receipt} count={food.length} />
+          <ToAddItems receipt={receipt} selected={selected} count={count} />
         )}
         <Link to="/items/add" className="block py-2 text-center text-sm font-semibold underline">
           재료 직접 담기
@@ -109,7 +148,7 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
  * 읽은 재료를 재료 담기 화면의 담은 목록으로 넘긴다. 그 화면에서 보관 위치·양·유통기한을 고치고 한 번에 담는다.
  * 보관 위치를 이름으로 찾으려고 공공데이터 재료 목록을 먼저 불러온다 (못 불러오면 분류로 정한다)
  */
-function ToAddItems({ receipt, count }: { receipt: Receipt; count: number }) {
+function ToAddItems({ receipt, selected, count }: { receipt: Receipt; selected: ReadonlySet<number>; count: number }) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [loading, setLoading] = useState(false)
@@ -123,21 +162,21 @@ function ToAddItems({ receipt, count }: { receipt: Receipt; count: number }) {
       receiptId: receipt.id,
       version: receipt.version,
       storeName: receipt.storeName,
-      drafts: receiptDrafts(receipt, ingredients),
+      drafts: receiptDrafts(receipt, ingredients, selected),
     }
     navigate('/items/add', { state: { receipt: handoff } })
   }
   return (
     <>
-      <Button className="w-full" onClick={go} disabled={count === 0 || loading}>
-        {count === 0 ? '냉장고에 넣을 재료가 없어요' : `재료 ${count}개 냉장고에 넣기`}
+      <Button className="w-full" onClick={go} disabled={loading}>
+        재료 {count}개 냉장고에 넣기
       </Button>
       <p className="text-center text-xs text-[#8a8a85]">다음 화면에서 보관 위치·양·유통기한을 고친 뒤 담아요.</p>
     </>
   )
 }
 
-/** 재고에 넣을 재료가 없는 영수증(생활용품만 등)은 지출로만 확정한다 */
+/** 냉장고에 넣을 품목을 하나도 고르지 않으면(생활용품만 산 영수증 등) 지출로만 확정한다 */
 function SpendingOnly({ receipt }: { receipt: Receipt }) {
   const confirm = useConfirmReceipt()
   return (
@@ -146,7 +185,7 @@ function SpendingOnly({ receipt }: { receipt: Receipt }) {
         지출로만 기록하기
       </Button>
       <ErrorText error={confirm.error} />
-      <p className="text-center text-xs text-[#8a8a85]">냉장고에 넣을 재료가 없어요.</p>
+      <p className="text-center text-xs text-[#8a8a85]">냉장고에 넣을 품목을 고르지 않았어요. 지출로만 기록할 수 있어요.</p>
     </>
   )
 }
