@@ -7,7 +7,9 @@ import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -32,6 +34,13 @@ public class RecipeController {
 	@GetMapping("/{id}")
 	public RecipeViews.Detail get(@CurrentUserId Long userId, @PathVariable Long id) {
 		return recipeService.get(userId, id);
+	}
+
+	/** "별로였어요": AI가 정리한 레시피만 숨긴다 */
+	@PostMapping("/{id}/report")
+	public ResponseEntity<Void> report(@CurrentUserId Long userId, @PathVariable Long id) {
+		recipeService.report(userId, id);
+		return ResponseEntity.noContent().build();
 	}
 
 }

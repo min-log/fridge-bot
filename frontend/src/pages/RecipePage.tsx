@@ -1,8 +1,8 @@
-import { useParams } from 'react-router'
-import { useRecipe } from '../api/queries'
+import { useNavigate, useParams } from 'react-router'
+import { useRecipe, useReportRecipe } from '../api/queries'
 import type { RecipeDetail, RecipeIngredient } from '../api/types'
 import { SubPage } from '../components/Layout'
-import { ErrorText } from '../components/ui'
+import { Button, ErrorText } from '../components/ui'
 
 /** 레시피 보기: 재료마다 냉장고에 있는지, 조리 순서, 출처 */
 export default function RecipePage() {
@@ -57,8 +57,50 @@ function RecipeBody({ recipe }: { recipe: RecipeDetail }) {
       </section>
 
       {recipe.attribution && <p className="mt-8 text-xs text-[#8a8a85]">출처: {recipe.attribution}</p>}
+      {recipe.source === 'GENERATED' && <Generated recipe={recipe} />}
     </div>
   )
+}
+
+/** AI가 검색 요약을 참고해 정리한 레시피: 참고한 글과 "별로였어요" (설계 2.8) */
+function Generated({ recipe }: { recipe: RecipeDetail }) {
+  const navigate = useNavigate()
+  const report = useReportRecipe(recipe.id)
+  return (
+    <section aria-label="AI가 정리한 레시피" className="mt-8 space-y-3 rounded-2xl bg-[#f4f4f2] p-4">
+      <p className="text-sm font-bold">AI가 정리한 레시피예요</p>
+      <p className="text-xs leading-relaxed text-[#6b6b66]">검색 결과의 요약을 참고해 새로 썼어요. 양과 시간은 참고한 글과 다를 수 있어요.</p>
+      {recipe.sourceUrls.length > 0 && (
+        <ul aria-label="참고한 글" className="space-y-1">
+          {recipe.sourceUrls.map((url) => (
+            <li key={url}>
+              <a href={url} target="_blank" rel="noreferrer" className="block truncate text-xs font-semibold underline">
+                {hostOf(url)}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button
+        variant="secondary"
+        className="w-full"
+        disabled={report.isPending}
+        onClick={() => report.mutate(undefined, { onSuccess: () => navigate(-1) })}
+      >
+        별로였어요 (숨기기)
+      </Button>
+      <ErrorText error={report.error} />
+    </section>
+  )
+}
+
+const hostOf = (url: string) => {
+  try {
+    const { hostname, pathname } = new URL(url)
+    return hostname + pathname
+  } catch {
+    return url
+  }
 }
 
 function IngredientRow({ ingredient }: { ingredient: RecipeIngredient }) {

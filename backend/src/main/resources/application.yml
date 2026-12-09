@@ -78,9 +78,14 @@ app:
   ai:
     provider: ${AI_CHAT_PROVIDER:anthropic}
     receipt-model: ${AI_RECEIPT_MODEL}
+    # 메뉴 찾기·레시피 정리. 따로 정하지 않으면 영수증 모델을 같이 쓴다 (모델을 하나만 받아 두면 됨)
+    text-model: ${AI_TEXT_MODEL:${AI_RECEIPT_MODEL}}
     monthly-budget-usd: ${AI_MONTHLY_BUDGET_USD}
     # 타임아웃·429·5xx일 때 다시 부르기 전 기다리는 시간 (최대 2회)
     retry-backoff: 1s, 3s
+  naver:
+    # 키는 NAVER_CLIENT_ID·NAVER_CLIENT_SECRET 환경변수. 없으면 메뉴 찾기만 안 된다
+    base-url: https://openapi.naver.com
   receipt:
     upload-dir: ${RECEIPT_UPLOAD_DIR}
     image-retention: 90d

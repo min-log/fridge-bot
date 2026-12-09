@@ -179,7 +179,7 @@ class OllamaReceiptRecognizerTest {
 			.ollamaApi(OllamaApi.builder().baseUrl(baseUrl).build())
 			.retryTemplate(new RetryTemplate(RetryPolicy.builder().maxRetries(0).build()))
 			.build();
-		AiProperties properties = new AiProperties(AiProvider.OLLAMA, MODEL, new BigDecimal("5"),
+		AiProperties properties = new AiProperties(AiProvider.OLLAMA, MODEL, MODEL, new BigDecimal("5"),
 				List.of(Duration.ZERO, Duration.ZERO));
 		AiGateway gateway = new AiGateway(chatModel, logs, mock(StringRedisTemplate.class), properties,
 				Clock.systemUTC());

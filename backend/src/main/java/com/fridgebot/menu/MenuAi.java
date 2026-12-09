@@ -1,0 +1,169 @@
+package com.fridgebot.menu;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+import com.fridgebot.ai.AiCallException;
+import com.fridgebot.ai.AiFeature;
+import com.fridgebot.ai.AiGateway;
+import com.fridgebot.ai.AiProperties;
+import com.fridgebot.ai.AiRequest;
+import com.fridgebot.menu.NaverSearch.SearchResult;
+import com.fridgebot.recipe.RecipeDraft;
+import com.fridgebot.recipe.RecipeNames;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.stereotype.Component;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 메뉴 찾기의 두 AI 호출 (설계 2.8, ADR 0012): 검색 결과에서 메뉴 이름 뽑기, 검색 요약을 참고해 레시피 쓰기.
+ * 실패하면 비어 있는 결과를 돌려주고, 부르는 쪽이 검색 링크만 보여 준다.
+ */
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class MenuAi {
+
+	static final int MAX_MENUS = 5;
+
+	static final int MAX_MENU_NAME = 20;
+
+	static final String MENU_PROMPT = """
+			너는 요리 메뉴 이름을 고르는 도우미다. 사용자의 질문과 네이버 블로그 검색 결과(제목·요약)를 받는다.
+			검색 결과에 나온 요리 중 질문에 맞는 것을 3~5개 골라 이름만 쓴다.
+			- 검색 결과에 실제로 적힌 요리 이름만 쓴다. 지어내지 않는다.
+			- 요리 이름만 쓴다. 가게 이름, 블로그 제목, "초간단"·"황금레시피" 같은 꾸밈말, 재료 하나만 있는 이름은 쓰지 않는다.
+			- 같은 요리는 한 번만 쓴다.
+			""";
+
+	static final String RECIPE_PROMPT = """
+			너는 가정 요리 레시피를 정리하는 도우미다. 메뉴 이름과 네이버 블로그 검색 결과(제목·요약)를 받는다.
+			검색 결과를 참고하되 문장을 그대로 옮기지 말고 2인분 레시피를 새로 쓴다.
+			- title: 메뉴 이름. 꾸밈말 없이.
+			- ingredients: 재료마다 name(재료 이름)과 amount(양. 예: 200g, 1큰술, 2개, 약간)를 나눠 쓴다.
+			- steps: 한 단계에 한 가지 일, 3~10단계. 번호는 붙이지 않는다.
+			- 고기·해산물·달걀은 충분히 익히는 단계를 꼭 넣는다.
+			""";
+
+	static final int MENU_MAX_TOKENS = 300;
+
+	static final int RECIPE_MAX_TOKENS = 2_000;
+
+	private final AiGateway gateway;
+
+	private final AiProperties properties;
+
+	private final JsonMapper jsonMapper;
+
+	/**
+	 * 질문에 맞는 메뉴 이름. 검색 결과에 근거가 없는 이름, 너무 긴 이름, 겹치는 이름은 뺀다.
+	 * AI 호출·응답이 실패하면 빈 목록
+	 */
+	public List<String> menus(Long householdId, Long userId, String question, List<SearchResult> results) {
+		Optional<MenuReply> reply = call(AiFeature.MENU, householdId, userId, MENU_PROMPT,
+				"질문: " + question + "\n\n" + context(results), menuSchema(), MENU_MAX_TOKENS, MenuReply.class);
+		return reply.map(r -> validMenus(r.menus(), results)).orElse(List.of());
+	}
+
+	/** 검색 요약을 참고해 쓴 레시피 초안. 규칙 검사는 부르는 쪽이 한다. 실패하면 비어 있음 */
+	public Optional<RecipeDraft> recipe(Long householdId, Long userId, String menuName, List<SearchResult> results) {
+		return call(AiFeature.RECIPE_GEN, householdId, userId, RECIPE_PROMPT,
+				"메뉴: " + menuName + "\n\n" + context(results), recipeSchema(), RECIPE_MAX_TOKENS, RecipeDraft.class);
+	}
+
+	static List<String> validMenus(List<String> names, List<SearchResult> results) {
+		if (names == null) {
+			return List.of();
+		}
+		String evidence = RecipeNames.normalize(String.join(" ",
+				results.stream().map(r -> r.title() + " " + r.description()).toList()));
+		Set<String> seen = new LinkedHashSet<>();
+		List<String> menus = new ArrayList<>();
+		for (String name : names) {
+			String clean = name == null ? "" : name.strip().replaceAll("\\s+", " ");
+			String key = RecipeNames.normalize(clean);
+			if (key.length() < 2 || clean.length() > MAX_MENU_NAME || !evidence.contains(key) || !seen.add(key)) {
+				continue;
+			}
+			menus.add(clean);
+			if (menus.size() == MAX_MENUS) {
+				break;
+			}
+		}
+		return menus;
+	}
+
+	private <T> Optional<T> call(AiFeature feature, Long householdId, Long userId, String system, String user,
+			Map<String, Object> schema, int maxTokens, Class<T> type) {
+		String model = properties.textModel();
+		Prompt prompt = new Prompt(List.of(new SystemMessage(system), new UserMessage(user)),
+				properties.provider().structuredOptions(model, maxTokens, jsonMapper.writeValueAsString(schema)));
+		ChatResponse response;
+		try {
+			response = gateway.call(new AiRequest(feature, householdId, userId, model, prompt));
+		}
+		catch (AiCallException ex) {
+			log.warn("메뉴 찾기 AI 호출 실패 feature={} code={}", feature, ex.getCode());
+			return Optional.empty();
+		}
+		String text = response.getResult() == null ? null : response.getResult().getOutput().getText();
+		if (text == null || text.isBlank()) {
+			return Optional.empty();
+		}
+		try {
+			return Optional.ofNullable(jsonMapper.readValue(text.strip(), type));
+		}
+		catch (JacksonException ex) {
+			log.warn("메뉴 찾기 AI 응답을 JSON으로 읽지 못함 feature={}: {}", feature, ex.getOriginalMessage());
+			return Optional.empty();
+		}
+	}
+
+	/** 검색 결과를 번호 붙인 줄로. 요약이 길면 자른다 (작은 모델의 문맥을 아끼려고) */
+	static String context(List<SearchResult> results) {
+		StringBuilder text = new StringBuilder("검색 결과:\n");
+		for (int i = 0; i < results.size(); i++) {
+			SearchResult r = results.get(i);
+			String description = r.description().length() > 160 ? r.description().substring(0, 160) : r.description();
+			text.append(i + 1).append(". ").append(r.title()).append(" — ").append(description).append('\n');
+		}
+		return text.toString();
+	}
+
+	record MenuReply(List<String> menus) {
+	}
+
+	static Map<String, Object> menuSchema() {
+		Map<String, Object> props = new LinkedHashMap<>();
+		props.put("menus", Map.of("type", "array", "items", Map.of("type", "string")));
+		return object(props);
+	}
+
+	static Map<String, Object> recipeSchema() {
+		Map<String, Object> ingredient = new LinkedHashMap<>();
+		ingredient.put("name", Map.of("type", "string"));
+		ingredient.put("amount", Map.of("type", "string"));
+		Map<String, Object> props = new LinkedHashMap<>();
+		props.put("title", Map.of("type", "string"));
+		props.put("ingredients", Map.of("type", "array", "items", object(ingredient)));
+		props.put("steps", Map.of("type", "array", "items", Map.of("type", "string")));
+		return object(props);
+	}
+
+	private static Map<String, Object> object(Map<String, Object> props) {
+		return Map.of("type", "object", "properties", props, "required", List.copyOf(props.keySet()),
+				"additionalProperties", false);
+	}
+
+}

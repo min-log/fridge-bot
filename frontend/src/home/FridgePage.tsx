@@ -5,6 +5,7 @@ import { useItems, useMe } from '../api/queries'
 import type { InventoryItem, StorageLocation } from '../api/types'
 import { ErrorText } from '../components/ui'
 import Wordmark from '../components/Wordmark'
+import MenuSearch from '../menus/MenuSearch'
 import ItemRow from './ItemRow'
 import { itemLook } from './itemLook'
 import SettingsSheet from './SettingsSheet'
@@ -215,8 +216,8 @@ export default function FridgePage() {
         </Sheet>
       )}
       {panel === 'recommend' && (
-        <Sheet title="메뉴 추천 받기" subtitle="저녁 · 파티 · 간단한 메뉴 · 안주" onClose={close}>
-          <ComingSoon lines={['상황을 고르면 메뉴를 추천해요', '냉장고 재료를 많이 쓰는 메뉴부터 보여 줘요']} />
+        <Sheet title="메뉴 추천 받기" subtitle="집들이 · 파티 · 간단한 메뉴 · 안주" onClose={close}>
+          <MenuSearch />
           <RecipesLink />
         </Sheet>
       )}

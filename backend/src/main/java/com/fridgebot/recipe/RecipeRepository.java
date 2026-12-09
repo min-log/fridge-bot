@@ -23,6 +23,24 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
 			         r.title, r.id""")
 	Slice<Recipe> search(Long householdId, String query, Pageable pageable);
 
+	/**
+	 * 메뉴 이름에 맞는 레시피 하나 (설계 2.8). 이름이 같은 것 → 한쪽이 다른 쪽을 품은 것(길이가 가까운 순)
+	 * → pg_trgm 유사도가 높은 것. 한 글자 이름은 품는 것으로 맞추지 않는다
+	 */
+	@Query(value = """
+			select r.id from recipes r
+			where (r.household_id is null or r.household_id = :householdId) and r.hidden = false
+			  and (r.normalized_title = :name
+			       or (char_length(r.normalized_title) >= 2
+			           and (strpos(r.normalized_title, :name) > 0 or strpos(:name, r.normalized_title) > 0))
+			       or similarity(r.normalized_title, :name) >= :threshold)
+			order by (r.normalized_title = :name) desc,
+			         (strpos(r.normalized_title, :name) > 0 or strpos(:name, r.normalized_title) > 0) desc,
+			         abs(char_length(r.normalized_title) - char_length(:name)),
+			         similarity(r.normalized_title, :name) desc, r.id
+			limit 1""", nativeQuery = true)
+	Optional<Long> findClosestTitle(Long householdId, String name, double threshold);
+
 	@Query("""
 			select r from Recipe r
 			where r.id = :id and (r.householdId is null or r.householdId = :householdId) and r.hidden = false""")

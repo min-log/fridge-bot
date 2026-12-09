@@ -65,7 +65,17 @@ public class RecipeService {
 		int ownedCount = (int) ingredients.stream().filter(i -> i.name() != null && i.owned()).count();
 		String attribution = recipe.getSource() == RecipeSource.PUBLIC_DB ? RecipeViews.PUBLIC_DB_ATTRIBUTION : null;
 		return new RecipeViews.Detail(recipe.getId(), recipe.getTitle(), recipe.getCategory(), recipe.getSource(),
-				attribution, ingredients, named, ownedCount, recipe.stepList());
+				attribution, ingredients, named, ownedCount, recipe.stepList(),
+				recipe.getSourceUrls() == null ? List.of() : recipe.getSourceUrls());
+	}
+
+	/** "별로였어요": AI가 정리한 레시피를 숨긴다 (공용 레시피라 모든 가구에서 숨는다) */
+	@Transactional
+	public void report(Long userId, Long recipeId) {
+		Long householdId = householdService.requireHouseholdId(userId);
+		recipes.findVisible(recipeId, householdId)
+			.orElseThrow(() -> ApiException.notFound("RECIPE_NOT_FOUND", "레시피를 찾을 수 없습니다."))
+			.report();
 	}
 
 	private Set<String> owned(Long householdId) {

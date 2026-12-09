@@ -1,7 +1,8 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type {
-  ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MonthlySpending, NewItem, Receipt, ReceiptAccepted,
+  ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MenuResolved, MenuSearchResult, MonthlySpending, NewItem,
+  Receipt, ReceiptAccepted,
   ReceiptConfirmed, RecipeDetail, RecipePage, StorageLocation,
 } from './types'
 
@@ -164,5 +165,32 @@ export function useRecipe(id: number) {
   return useQuery({
     queryKey: keys.recipe(id),
     queryFn: () => api<RecipeDetail>('GET', `/api/recipes/${id}`),
+  })
+}
+
+/** 질문으로 메뉴 찾기 (네이버 검색 + AI). 같은 질문은 서버가 하루 캐시한다 */
+export function useMenuSearch() {
+  return useMutation({
+    mutationFn: (question: string) => api<MenuSearchResult>('POST', '/api/menus/search', { question }),
+  })
+}
+
+/** 메뉴 하나 → 우리 레시피, 새로 정리한 레시피, 또는 검색 링크만. 새로 정리했으면 레시피 목록을 다시 읽는다 */
+export function useResolveMenu() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (menuName: string) => api<MenuResolved>('POST', '/api/menus/resolve', { menuName }),
+    onSuccess: (resolved) => {
+      if (resolved.generated) void qc.invalidateQueries({ queryKey: ['recipes'] })
+    },
+  })
+}
+
+/** "별로였어요": AI가 정리한 레시피를 숨긴다 */
+export function useReportRecipe(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<void>('POST', `/api/recipes/${id}/report`),
+    onSuccess: () => Promise.all([qc.removeQueries({ queryKey: keys.recipe(id) }), qc.invalidateQueries({ queryKey: ['recipes'] })]),
   })
 }

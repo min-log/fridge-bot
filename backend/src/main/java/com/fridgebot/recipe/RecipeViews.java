@@ -29,9 +29,13 @@ public final class RecipeViews {
 	public record Ingredient(String section, String name, String amountText, String rawText, boolean owned) {
 	}
 
-	/** @param attribution 출처 표시. 공공 레시피 DB면 기관·DB 이름 */
+	/**
+	 * @param attribution 출처 표시. 공공 레시피 DB면 기관·DB 이름
+	 * @param sourceUrls AI가 정리한 레시피의 참고 링크. 없으면 빈 목록
+	 */
 	public record Detail(Long id, String title, String category, RecipeSource source, String attribution,
-			List<Ingredient> ingredients, int ingredientCount, int ownedCount, List<String> steps) {
+			List<Ingredient> ingredients, int ingredientCount, int ownedCount, List<String> steps,
+			List<String> sourceUrls) {
 	}
 
 }
