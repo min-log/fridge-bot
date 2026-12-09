@@ -1,7 +1,9 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { api } from './client'
 import type {
-  ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MonthlySpending, NewItem, Receipt, ReceiptAccepted,
+  ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MenuResolved, MenuSearchResult, MonthlySpending, NewItem,
+  Receipt, ReceiptAccepted,
   ReceiptConfirmed, RecipeDetail, RecipePage, StorageLocation,
 } from './types'
 
@@ -14,6 +16,7 @@ export const keys = {
   spending: (month: string) => ['spending', month] as const,
   recipes: (q: string) => ['recipes', q] as const,
   recipe: (id: number) => ['recipe', id] as const,
+  savedRecipes: ['recipes-saved'] as const,
 }
 
 export function useMe() {
@@ -164,5 +167,78 @@ export function useRecipe(id: number) {
   return useQuery({
     queryKey: keys.recipe(id),
     queryFn: () => api<RecipeDetail>('GET', `/api/recipes/${id}`),
+  })
+}
+
+/** 질문으로 메뉴 찾기 (네이버 검색 + AI). 같은 질문은 서버가 하루 캐시한다 */
+export function useMenuSearch() {
+  return useMutation({
+    mutationFn: (question: string) => api<MenuSearchResult>('POST', '/api/menus/search', { question }),
+  })
+}
+
+/** 메뉴 하나 → 우리 레시피, 새로 정리한 레시피, 또는 검색 링크만. 새로 정리했으면 레시피 목록을 다시 읽는다 */
+/** 메뉴를 정리하기 시작한 때. 화면을 나갔다 와도 진행 막대가 처음부터 다시 차지 않게 메뉴 이름마다 둔다 */
+const resolveStartedAt = new Map<string, number>()
+
+/**
+ * 메뉴의 레시피를 찾고, 없으면 AI가 정리한다 (오래 걸린다).
+ * 쿼리로 두어 StrictMode에서 두 번 그려도 한 번만 부르고, 화면을 나갔다 와도 결과를 이어 받는다.
+ * 실패해도 다시 부르지 않는다: 정리는 일일 한도를 쓰기 때문이다
+ */
+export function useMenuRecipe(menuName: string) {
+  const qc = useQueryClient()
+  const query = useQuery({
+    queryKey: ['menu-recipe', menuName],
+    queryFn: async () => {
+      resolveStartedAt.set(menuName, Date.now())
+      const resolved = await api<MenuResolved>('POST', '/api/menus/resolve', { menuName })
+      if (resolved.generated) void qc.invalidateQueries({ queryKey: ['recipes'] })
+      return resolved
+    },
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  })
+  // 아직 부르기 전(첫 그리기)에는 화면에 온 때를 쓴다
+  const [mountedAt] = useState(() => Date.now())
+  return { ...query, startedAt: resolveStartedAt.get(menuName) ?? mountedAt }
+}
+
+/** "별로였어요": AI가 정리한 레시피를 숨긴다 */
+export function useReportRecipe(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<void>('POST', `/api/recipes/${id}/report`),
+    onSuccess: () => Promise.all([qc.removeQueries({ queryKey: keys.recipe(id) }), qc.invalidateQueries({ queryKey: ['recipes'] })]),
+  })
+}
+
+/** 우리 가구가 찜한 레시피 (최근 찜한 것 먼저, 20개씩) */
+export function useSavedRecipes() {
+  return useInfiniteQuery({
+    queryKey: keys.savedRecipes,
+    queryFn: ({ pageParam }) => api<RecipePage>('GET', `/api/recipes/saved?page=${pageParam}`),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => (last.hasNext ? pages.length : undefined),
+  })
+}
+
+/** 찜하기·취소. 하트를 바로 바꾸고, 실패하면 되돌린다 */
+export function useToggleSaved(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (saved: boolean) => api<void>(saved ? 'PUT' : 'DELETE', `/api/recipes/${id}/saved`),
+    onMutate: async (saved) => {
+      await qc.cancelQueries({ queryKey: keys.recipe(id) })
+      const before = qc.getQueryData<RecipeDetail>(keys.recipe(id))
+      if (before) qc.setQueryData<RecipeDetail>(keys.recipe(id), { ...before, saved })
+      return { before }
+    },
+    onError: (_error, _saved, context) => {
+      if (context?.before) qc.setQueryData(keys.recipe(id), context.before)
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.savedRecipes }),
   })
 }

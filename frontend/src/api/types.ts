@@ -185,4 +185,34 @@ export interface RecipeDetail {
   ingredientCount: number
   ownedCount: number
   steps: string[]
+  /** AI가 정리한 레시피의 참고 링크. 없으면 빈 목록 */
+  sourceUrls: string[]
+  /** 우리 가구가 찜했는지 */
+  saved: boolean
+}
+
+/** 메뉴 후보. 우리 레시피가 있으면 recipeId, 없으면 null (고르면 AI가 정리한다) */
+export interface MenuCandidate {
+  name: string
+  recipeId: number | null
+}
+
+export interface SearchLink {
+  title: string
+  url: string
+}
+
+/** POST /api/menus/search. AI가 메뉴를 고르지 못하면 menus가 비고 links만 온다 */
+export interface MenuSearchResult {
+  question: string
+  menus: MenuCandidate[]
+  links: SearchLink[]
+}
+
+/** POST /api/menus/resolve. 레시피를 만들지 못하면 recipeId가 null이고 links만 온다 */
+export interface MenuResolved {
+  menuName: string
+  recipeId: number | null
+  generated: boolean
+  links: SearchLink[]
 }

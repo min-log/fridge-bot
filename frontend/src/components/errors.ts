@@ -16,6 +16,7 @@ const messages: Record<string, string> = {
   RECEIPT_NOT_RETRYABLE: '지금은 다시 읽을 수 없어요.',
   PUSH_NOT_SUBSCRIBED: '알림을 켠 기기가 없어요. 알림을 다시 켜 주세요.',
   INVALID_PUSH_SUBSCRIPTION: '이 브라우저의 알림 정보를 등록하지 못했어요.',
+  MENU_SEARCH_UNAVAILABLE: '지금은 메뉴를 찾을 수 없어요. 레시피 이름으로 찾아 주세요.',
 }
 
 /** 문구를 그대로 사용자에게 보여 줄 오류 (서버 오류가 아닌 브라우저 쪽 이유) */

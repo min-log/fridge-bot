@@ -23,6 +23,36 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
 			         r.title, r.id""")
 	Slice<Recipe> search(Long householdId, String query, Pageable pageable);
 
+	/**
+	 * 메뉴 이름에 맞는 레시피 하나 (설계 2.8). 이름이 같은 것 → 한쪽이 다른 쪽을 품은 것(길이가 가까운 순)
+	 * → pg_trgm 유사도가 높은 것. 한 글자 이름은 품는 것으로 맞추지 않는다
+	 */
+	@Query(value = """
+			select r.id from recipes r
+			where (r.household_id is null or r.household_id = :householdId) and r.hidden = false
+			  and (r.normalized_title = :name
+			       or (char_length(r.normalized_title) >= 2
+			           and (strpos(r.normalized_title, :name) > 0 or strpos(:name, r.normalized_title) > 0))
+			       or similarity(r.normalized_title, :name) >= :threshold)
+			order by (r.normalized_title = :name) desc,
+			         (strpos(r.normalized_title, :name) > 0 or strpos(:name, r.normalized_title) > 0) desc,
+			         abs(char_length(r.normalized_title) - char_length(:name)),
+			         similarity(r.normalized_title, :name) desc, r.id
+			limit 1""", nativeQuery = true)
+	Optional<Long> findClosestTitle(Long householdId, String name, double threshold);
+
+	/**
+	 * 글 안에 이름이 그대로 들어 있는 레시피 (띄어쓰기 뺀 글). 긴 이름부터.
+	 * 메뉴 찾기에서 AI가 메뉴를 고르지 못했을 때 검색 결과에서 요리를 찾는 데 쓴다. 두 글자 이하 이름은 쓰지 않는다
+	 */
+	@Query(value = """
+			select r.title from recipes r
+			where (r.household_id is null or r.household_id = :householdId) and r.hidden = false
+			  and char_length(r.normalized_title) >= 3 and strpos(:text, r.normalized_title) > 0
+			order by char_length(r.normalized_title) desc, r.id
+			limit :limit""", nativeQuery = true)
+	List<String> findTitlesIn(Long householdId, String text, int limit);
+
 	@Query("""
 			select r from Recipe r
 			where r.id = :id and (r.householdId is null or r.householdId = :householdId) and r.hidden = false""")

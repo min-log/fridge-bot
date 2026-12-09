@@ -16,6 +16,7 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 공공 레시피 DB 적재 명령. 앱을 {@code --import-recipes}로 띄우면 적재하고 끝난다 (Flyway가 아닌 별도 명령, 설계 6.3).
  * 서버: {@code docker compose run --rm app --import-recipes} (deploy/README.md).
+ * 로컬(Testcontainers)은 앱을 끄면 DB가 사라지므로 {@code --keep-running}을 함께 주면 적재한 뒤 앱을 계속 띄워 둔다.
  * 인증키는 이 명령에만 필요하므로 application.yml이 아니라 실행할 때 환경변수 FOODSAFETY_API_KEY로 받는다.
  */
 @Slf4j
@@ -24,6 +25,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class RecipeImportRunner implements ApplicationRunner {
 
 	static final String OPTION = "import-recipes";
+
+	static final String KEEP_RUNNING = "keep-running";
 
 	static final String DEFAULT_BASE_URL = "https://openapi.foodsafetykorea.go.kr/api";
 
@@ -61,6 +64,10 @@ public class RecipeImportRunner implements ApplicationRunner {
 		catch (RuntimeException ex) {
 			log.error("레시피 적재 실패: {}", ex.getMessage());
 			exitCode = 1;
+		}
+		if (args.containsOption(KEEP_RUNNING)) {
+			log.info("적재를 마치고 앱을 계속 띄워 둔다 (--keep-running)");
+			return;
 		}
 		int code = exitCode;
 		System.exit(SpringApplication.exit(context, () -> code));
