@@ -5,6 +5,7 @@ import { api, ApiError } from '../api/client'
 import { menuStatusKey, useMenuStatus } from '../api/queries'
 import type { MenuCandidate, MenuSearchResult, RecommendationResult } from '../api/types'
 import { errorMessage } from '../components/errors'
+import { backToChat } from '../chat/backLink'
 import { TofuBubble, UserBubble } from '../chat/Bubbles'
 import { RecommendAnswer } from '../chat/RecommendAnswer'
 import { CHAT_KEY, resetMenuChat } from '../menus/menuChat'
@@ -202,7 +203,7 @@ function MenuRow({ menu }: { menu: MenuCandidate }) {
   const to = menu.recipeId !== null ? `/recipes/${menu.recipeId}` : `/menus/${encodeURIComponent(menu.name)}/recipe`
   return (
     <li>
-      <Link to={to} className="flex w-full items-center gap-3 rounded-xl bg-[#f4f4f2] p-3 text-left">
+      <Link to={to} state={backToChat('/menus')} className="flex w-full items-center gap-3 rounded-xl bg-[#f4f4f2] p-3 text-left">
         <span className="min-w-0 flex-1 truncate font-semibold">{menu.name}</span>
         <span className="shrink-0 text-xs font-semibold text-[#8a8a85]">{menu.recipeId !== null ? '레시피 보기 ›' : 'AI가 정리해요 ›'}</span>
       </Link>

@@ -1,9 +1,11 @@
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import type { RecommendationResult } from '../api/types'
+import { backToChat } from './backLink'
 import { TofuBubble } from './Bubbles'
 
 /** 냉장고 재료로 고른 레시피: 이유와 가진 재료 수. 누르면 레시피 화면 */
 export function RecommendAnswer({ result }: { result: RecommendationResult }) {
+  const { pathname } = useLocation()
   if (result.source === 'EMPTY_FRIDGE') {
     return (
       <TofuBubble>
@@ -28,7 +30,7 @@ export function RecommendAnswer({ result }: { result: RecommendationResult }) {
       <ul aria-label="추천 레시피" className="space-y-2">
         {result.items.map((item) => (
           <li key={item.recipeId}>
-            <Link to={`/recipes/${item.recipeId}`} className="block rounded-xl bg-[#f4f4f2] p-3">
+            <Link to={`/recipes/${item.recipeId}`} state={backToChat(pathname)} className="block rounded-xl bg-[#f4f4f2] p-3">
               <span className="flex items-center gap-3">
                 <span className="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
                 <span className="shrink-0 text-xs font-semibold text-[#8a8a85]">

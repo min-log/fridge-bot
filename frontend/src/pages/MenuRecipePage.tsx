@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useMenuRecipe } from '../api/queries'
+import { backToChat } from '../chat/backLink'
 import { SubPage } from '../components/Layout'
 import { TimedProgress } from '../components/TimedProgress'
 import { Button, ErrorText } from '../components/ui'
@@ -10,7 +11,7 @@ import { SearchLinks } from '../menus/SearchLinks'
 /** AI가 레시피 하나를 정리하는 데 보통 걸리는 시간(초). 로컬 qwen2.5:7b 기준 어림 */
 const TYPICAL_SECONDS = 30
 
-const BACK_TO_CHAT = { to: '/menus', label: '메뉴 추천으로 돌아가기' }
+const BACK_TO_CHAT = { to: '/menus', label: '대화로 돌아가기' }
 
 /**
  * 메뉴를 누르면 바로 이 화면으로 와서 레시피를 정리하는 동안 기다린다.
@@ -23,7 +24,7 @@ export default function MenuRecipePage() {
   const recipeId = resolved.data?.recipeId ?? null
 
   useEffect(() => {
-    if (recipeId !== null) navigate(`/recipes/${recipeId}`, { replace: true })
+    if (recipeId !== null) navigate(`/recipes/${recipeId}`, { replace: true, state: backToChat('/menus') })
   }, [recipeId, navigate])
 
   return (

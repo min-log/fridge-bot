@@ -1051,7 +1051,7 @@ describe('레시피', () => {
     // 누르자마자 정리 화면으로 가서 진행 막대를 보여 준다. StrictMode여도 한 번만 부른다
     expect(await screen.findByRole('progressbar', { name: '레시피 정리 중' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '밀푀유나베' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: '메뉴 추천으로 돌아가기' })).toHaveAttribute('href', '/menus')
+    expect(screen.getByRole('link', { name: '대화로 돌아가기' })).toHaveAttribute('href', '/menus')
     finish()
 
     const generated = await screen.findByRole('region', { name: 'AI가 정리한 레시피' })
@@ -1308,6 +1308,13 @@ describe('레시피', () => {
           source: 'AI',
         })
       }),
+      http.get('/api/recipes/12', () =>
+        HttpResponse.json({
+          id: 12, title: '두부조림', category: '반찬', source: 'PUBLIC_DB', attribution: null,
+          ingredients: [{ section: null, name: '두부', amountText: '1모', rawText: '두부 1모', owned: true }],
+          ingredientCount: 1, ownedCount: 1, steps: ['조린다.'], sourceUrls: [], saved: false,
+        }),
+      ),
     )
     const user = userEvent.setup()
     renderApp('/')
@@ -1317,6 +1324,14 @@ describe('레시피', () => {
 
     const list = await screen.findByRole('list', { name: '추천 레시피' })
     expect(within(list).getByRole('link', { name: /두부조림/ })).toHaveAttribute('href', '/recipes/12')
+    expect(calls).toBe(1)
+
+    // 레시피를 보고 뒤로 가면 냉장고가 아니라 나누던 대화로 돌아간다 (다시 추천하지 않는다)
+    await user.click(within(list).getByRole('link', { name: /두부조림/ }))
+    expect(await screen.findByRole('heading', { name: '두부조림' })).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: '대화로 돌아가기' }))
+    expect(await screen.findByRole('list', { name: '추천 레시피' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '오늘 뭐 해먹지?' })).toBeInTheDocument()
     expect(calls).toBe(1)
   })
 
