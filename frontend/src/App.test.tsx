@@ -1406,6 +1406,23 @@ describe('레시피', () => {
     expect(ids[1]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
   })
 
+  it('오늘 냉장고 재료로 받은 추천은 홈에 보이고, 누르면 레시피로 간다', async () => {
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([item()])),
+      http.get('/api/recommendations/today', () =>
+        HttpResponse.json({ items: [{ recipeId: 12, title: '애호박들깨볶음', reason: '애호박을 먼저 써요', ingredientCount: 9, ownedCount: 3, expiring: ['애호박'] }] }),
+      ),
+    )
+    renderApp('/')
+
+    const today = await screen.findByRole('region', { name: '오늘의 추천' })
+    const link = within(today).getByRole('link', { name: /애호박들깨볶음/ })
+    expect(link).toHaveAttribute('href', '/recipes/12')
+    expect(link).toHaveAccessibleName('애호박들깨볶음 (9개 중 3개 있어요)')
+  })
+
   it('냉장고가 비었으면 재료를 담으라고 안내한다', async () => {
     server.use(
       signedIn(),

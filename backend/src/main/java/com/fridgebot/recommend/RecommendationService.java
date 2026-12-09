@@ -63,6 +63,9 @@ public class RecommendationService {
 
 	static final Duration CACHE_TTL = Duration.ofHours(6);
 
+	/** 오늘 받은 추천. 가구 단위로 그날(한국 시간)만 홈에 보여 준다. 키에 날짜가 있어 다음 날이면 안 읽는다 */
+	static final String TODAY_PREFIX = "rec:today:";
+
 	private final HouseholdService householdService;
 
 	private final InventoryItemRepository items;
@@ -105,6 +108,7 @@ public class RecommendationService {
 			.collect(Collectors.joining(",")));
 		Optional<RecommendationViews.Result> cached = readCache(cacheKey);
 		if (cached.isPresent()) {
+			rememberToday(householdId, today, cached.get());
 			return cached.get();
 		}
 
@@ -120,6 +124,7 @@ public class RecommendationService {
 				top.stream().limit(RecommendAi.PICKS).map(c -> item(c, c.ruleReason())).toList(), expiring, "RULE")
 				: new RecommendationViews.Result(fill(picks, top), expiring, "AI");
 		writeCache(cacheKey, result);
+		rememberToday(householdId, today, result);
 		log.info("메뉴 추천: 후보 {}개(벡터 {}개) → {} {}개", ranked.size(), similarity.size(), result.source(),
 				result.items().size());
 		return result;
@@ -221,6 +226,25 @@ public class RecommendationService {
 	private static RecommendationViews.Item item(Candidate c, String reason) {
 		return new RecommendationViews.Item(c.recipeId(), c.title(), reason, c.ingredientCount(), c.ownedCount(),
 				c.expiring());
+	}
+
+	/** 오늘 이 가구가 마지막으로 받은 추천 (홈에 보여 줄 것). 없으면 빈 목록. AI를 부르지 않는다 */
+	public RecommendationViews.Today today(Long userId) {
+		Long householdId = householdService.requireHouseholdId(userId);
+		return new RecommendationViews.Today(readCache(todayKey(householdId, TimeConfig.today(clock)))
+			.map(RecommendationViews.Result::items)
+			.orElse(List.of()));
+	}
+
+	private void rememberToday(Long householdId, LocalDate today, RecommendationViews.Result result) {
+		if (!result.items().isEmpty()) {
+			redis.opsForValue()
+				.set(todayKey(householdId, today), jsonMapper.writeValueAsString(result), Duration.ofDays(1).plusHours(1));
+		}
+	}
+
+	private static String todayKey(Long householdId, LocalDate today) {
+		return TODAY_PREFIX + householdId + ":" + today;
 	}
 
 	private Optional<RecommendationViews.Result> readCache(String key) {

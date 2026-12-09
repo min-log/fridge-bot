@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError } from '../api/client'
-import { menuStatusKey, useMenuStatus } from '../api/queries'
+import { keys, menuStatusKey, useMenuStatus } from '../api/queries'
 import type { MenuCandidate, MenuSearchResult, RecommendationResult } from '../api/types'
 import { errorMessage } from '../components/errors'
 import { TopBar } from '../components/Layout'
@@ -52,7 +52,10 @@ export default function MenuChatPage() {
     update((prev) => [...prev, { id, role: 'user', text: '냉장고 재료로 뭐 만들 수 있어?' }, { id: id + 1, role: 'tofu', status: 'pending' }])
     const answer = (message: Message) => update((prev) => prev.map((m) => (m.id === id + 1 ? message : m)))
     api<RecommendationResult>('GET', '/api/recommendations')
-      .then((result) => answer({ id: id + 1, role: 'tofu', status: 'recommend', result }))
+      .then((result) => {
+        void queryClient.invalidateQueries({ queryKey: keys.todayRecommendations })
+        answer({ id: id + 1, role: 'tofu', status: 'recommend', result })
+      })
       .catch((error: unknown) => answer({ id: id + 1, role: 'tofu', status: 'error', text: errorMessage(error) }))
   }
 

@@ -17,4 +17,10 @@ public class RecommendationController {
 		return recommendationService.recommend(userId);
 	}
 
+	/** 오늘 받은 추천을 다시 보여 준다 (홈). AI를 부르지 않는다 */
+	@GetMapping("/api/recommendations/today")
+	public RecommendationViews.Today today(@CurrentUserId Long userId) {
+		return recommendationService.today(userId);
+	}
+
 }

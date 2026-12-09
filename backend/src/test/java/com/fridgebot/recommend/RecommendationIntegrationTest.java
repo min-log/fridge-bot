@@ -118,6 +118,24 @@ class RecommendationIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void keepsTodaysRecommendationForTheHouseholdToShowOnHome() {
+		Long braised = recipe("조림", "두부", "간장");
+		ai.thenThrow(new RuntimeException("AI 꺼짐"));
+		fridge("두부", 0);
+		assertThat(today(owner)).bodyJson().extractingPath("$.items").asArray().isEmpty();
+
+		get();
+
+		// 다시 계산하지 않고(AI를 부르지 않고) 오늘 받은 추천을 준다
+		assertThat(today(owner)).bodyJson().extractingPath("$.items[0].recipeId").asNumber().isEqualTo(braised.intValue());
+		assertThat(ai.prompts()).hasSize(1);
+		// 다른 가구에는 보이지 않는다
+		Long stranger = newUser("남");
+		householdService.create(stranger, "남의 집");
+		assertThat(today(stranger)).bodyJson().extractingPath("$.items").asArray().isEmpty();
+	}
+
+	@Test
 	void emptyFridgeHasNothingToRecommend() {
 		assertThat(get()).bodyJson().extractingPath("$.source").isEqualTo("EMPTY_FRIDGE");
 		assertThat(ai.prompts()).isEmpty();
@@ -144,6 +162,10 @@ class RecommendationIntegrationTest extends IntegrationTestSupport {
 					{"name":"%s","category":"ETC","quantity":1,"unit":"PIECE","location":"FRIDGE","expiresOn":"%s"}"""
 				.formatted(tag + name, expiresOn))
 			.exchange();
+	}
+
+	private MvcTestResult today(Long userId) {
+		return mvc.get().uri("/api/recommendations/today").header(HttpHeaders.AUTHORIZATION, bearer(userId)).exchange();
 	}
 
 	private MvcTestResult get() {

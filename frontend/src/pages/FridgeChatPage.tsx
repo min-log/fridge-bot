@@ -50,7 +50,10 @@ export default function FridgeChatPage() {
 
   const fromFridge = () =>
     send('냉장고 재료로 뭐 만들 수 있어?', () =>
-      api<RecommendationResult>('GET', '/api/recommendations').then((result) => ({ id: 0, role: 'tofu', status: 'recommend', result })),
+      api<RecommendationResult>('GET', '/api/recommendations').then((result) => {
+        void queryClient.invalidateQueries({ queryKey: keys.todayRecommendations })
+        return { id: 0, role: 'tofu', status: 'recommend', result }
+      }),
     )
 
   const ask = (question: string) => {

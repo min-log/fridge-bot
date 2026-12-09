@@ -24,4 +24,8 @@ public final class RecommendationViews {
 	public record Result(List<Item> items, List<String> expiring, String source) {
 	}
 
+	/** GET /api/recommendations/today: 오늘 받은 추천 (홈 노출용). 받은 적 없으면 빈 목록 */
+	public record Today(List<Item> items) {
+	}
+
 }

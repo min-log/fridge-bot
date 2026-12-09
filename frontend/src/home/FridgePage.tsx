@@ -2,8 +2,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { entries, locationLabels } from '../api/labels'
-import { useItems, useMe } from '../api/queries'
-import type { InventoryItem, StorageLocation } from '../api/types'
+import { useItems, useMe, useTodayRecommendations } from '../api/queries'
+import type { InventoryItem, Recommendation, StorageLocation } from '../api/types'
 import { ErrorText } from '../components/ui'
 import { resetFridgeChat } from '../chat/fridgeChat'
 import { resetMenuChat } from '../menus/menuChat'
@@ -63,6 +63,7 @@ export default function FridgePage() {
     }
   }
   const all = items.data ?? []
+  const today = useTodayRecommendations().data ?? []
   const urgentCount = all.filter((i) => i.daysLeft <= URGENT_DAYS).length
   const close = () => setPanel(null)
 
@@ -86,6 +87,7 @@ export default function FridgePage() {
           <IconButton label="장보기 목록" onClick={() => navigate('/shopping')} icon={<CartIcon />} />
           <IconButton label="설정" onClick={() => setPanel('settings')} icon={<GearIcon />} />
         </nav>
+        {!door.isOpen && today.length > 0 && <TodayPicks items={today} />}
       </header>
 
       {peek !== 'gone' && (
@@ -214,6 +216,28 @@ export default function FridgePage() {
 
       {panel === 'settings' && <SettingsSheet onClose={close} />}
     </div>
+  )
+}
+
+/** 오늘 냉장고 재료로 받은 추천. 그날만 이름만 짧게 보이고, 누르면 레시피 (뒤로 가면 냉장고) */
+function TodayPicks({ items }: { items: Recommendation[] }) {
+  return (
+    <section aria-label="오늘의 추천" className="col-span-2 row-start-3 mt-3 min-w-0">
+      <p className="text-xs font-semibold text-[#8a8a85]">오늘의 추천</p>
+      <ul className="-mx-5 mt-1.5 flex gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+        {items.map((item) => (
+          <li key={item.recipeId} className="shrink-0">
+            <Link
+              to={`/recipes/${item.recipeId}`}
+              aria-label={`${item.title} (${item.ingredientCount}개 중 ${item.ownedCount}개 있어요)`}
+              className="block rounded-full bg-white px-3.5 py-1.5 text-sm font-semibold ring-1 ring-[#dcdcd8]"
+            >
+              {item.title}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

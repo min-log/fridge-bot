@@ -4,7 +4,7 @@ import { api } from './client'
 import type {
   AddedFromRecipe, ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MenuResolved, MenuSearchResult, MenuStatus, MonthlySpending, NewItem,
   Receipt, ReceiptAccepted,
-  ReceiptConfirmed, RecipeDetail, RecipePage, ShoppingItem, ShoppingList, StorageLocation, StoredFromShopping,
+  ReceiptConfirmed, RecipeDetail, Recommendation, RecipePage, ShoppingItem, ShoppingList, StorageLocation, StoredFromShopping,
 } from './types'
 
 export const keys = {
@@ -18,6 +18,7 @@ export const keys = {
   recipe: (id: number) => ['recipe', id] as const,
   savedRecipes: ['recipes-saved'] as const,
   shopping: ['shopping'] as const,
+  todayRecommendations: ['recommendations-today'] as const,
 }
 
 export function useMe() {
@@ -302,4 +303,12 @@ export function useDeleteShoppingItem() {
 export const menuStatusKey = ['menu-status'] as const
 export function useMenuStatus() {
   return useQuery({ queryKey: menuStatusKey, queryFn: () => api<MenuStatus>('GET', '/api/menus/status'), staleTime: 60_000 })
+}
+
+/** 오늘 받은 냉장고 재료 추천 (홈에 하루 동안 보여 줌). AI를 부르지 않는다 */
+export function useTodayRecommendations() {
+  return useQuery({
+    queryKey: keys.todayRecommendations,
+    queryFn: () => api<{ items: Recommendation[] }>('GET', '/api/recommendations/today').then((r) => r.items),
+  })
 }
