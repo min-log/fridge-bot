@@ -998,6 +998,7 @@ describe('레시피', () => {
       signedIn(),
       http.get('/api/me', () => HttpResponse.json(me())),
       http.get('/api/items', () => HttpResponse.json([])),
+      http.get('/api/menus/status', () => HttpResponse.json({ available: true, reason: null })),
       http.post('/api/menus/search', async ({ request }) => {
         asked = await request.json()
         return HttpResponse.json({
@@ -1066,6 +1067,7 @@ describe('레시피', () => {
       signedIn(),
       http.get('/api/me', () => HttpResponse.json(me())),
       http.get('/api/items', () => HttpResponse.json([])),
+      http.get('/api/menus/status', () => HttpResponse.json({ available: true, reason: null })),
       http.post('/api/menus/search', () => {
         searches += 1
         return searches === 1
@@ -1196,5 +1198,29 @@ describe('레시피', () => {
     expect(within(bought).getByRole('checkbox', { name: '계란 샀음' })).toHaveAttribute('aria-checked', 'true')
     expect(within(bought).getByText('냉장고에 넣었어요')).toBeInTheDocument()
     expect(checked).toEqual([{ version: 0 }])
+  })
+
+  it('오늘 메뉴 찾기 한도를 다 쓰면 질문을 받지 않고 레시피 이름으로 찾게 한다', async () => {
+    let searched = false
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([])),
+      http.get('/api/menus/status', () => HttpResponse.json({ available: false, reason: 'DAILY_LIMIT' })),
+      http.post('/api/menus/search', () => {
+        searched = true
+        return HttpResponse.json({ question: '', menus: [], links: [] })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/menus')
+
+    expect(await screen.findByText(/오늘 메뉴 찾기 횟수를 다 썼어요/)).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: '어떤 메뉴를 찾을까요' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '보내기' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '집들이 음식' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: '집들이 음식' }))
+    expect(searched).toBe(false)
+    expect(screen.getByRole('link', { name: '레시피 이름으로 찾아보기' })).toHaveAttribute('href', '/recipes')
   })
 })

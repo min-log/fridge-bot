@@ -249,3 +249,10 @@ export interface AddedFromRecipe {
   /** 이미 살 것으로 담겨 있어 건너뛴 재료 수 */
   alreadyInList: number
 }
+
+/** GET /api/menus/status: 메뉴 찾기를 지금 쓸 수 있는지 */
+export interface MenuStatus {
+  available: boolean
+  /** DAILY_LIMIT: 오늘 검색 한도를 다 씀, NOT_CONFIGURED: 검색 키 없음 */
+  reason: 'DAILY_LIMIT' | 'NOT_CONFIGURED' | null
+}

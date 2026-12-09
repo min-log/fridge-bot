@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
+import { menuStatusKey, useMenuStatus } from '../api/queries'
 import type { MenuCandidate, MenuSearchResult } from '../api/types'
 import { errorMessage } from '../components/errors'
 import { TofuFace } from '../home/Tofu'
@@ -28,6 +29,9 @@ export default function MenuChatPage() {
   const [text, setText] = useState('')
   const bottom = useRef<HTMLDivElement>(null)
   const pending = messages.some((m) => m.role === 'tofu' && m.status === 'pending')
+  const status = useMenuStatus().data
+  const closed = status !== undefined && !status.available
+  const busy = pending || closed
 
   useEffect(() => {
     bottom.current?.scrollIntoView?.({ block: 'end' })
@@ -37,14 +41,18 @@ export default function MenuChatPage() {
 
   const ask = (question: string) => {
     const q = question.trim()
-    if (q.length < 2 || pending) return
+    if (q.length < 2 || busy) return
     setText('')
     const id = Date.now()
     update((prev) => [...prev, { id, role: 'user', text: q }, { id: id + 1, role: 'tofu', status: 'pending' }])
     const answer = (message: Message) => update((prev) => prev.map((m) => (m.id === id + 1 ? message : m)))
     api<MenuSearchResult>('POST', '/api/menus/search', { question: q })
       .then((result) => answer({ id: id + 1, role: 'tofu', status: 'done', result }))
-      .catch((error: unknown) => answer({ id: id + 1, role: 'tofu', status: 'error', text: errorMessage(error) }))
+      .catch((error: unknown) => {
+        answer({ id: id + 1, role: 'tofu', status: 'error', text: errorMessage(error) })
+        // 한도에 막혔으면 화면을 닫힌 상태로 바꾼다
+        if (error instanceof ApiError && error.code === 'MENU_SEARCH_DAILY_LIMIT') void queryClient.invalidateQueries({ queryKey: menuStatusKey })
+      })
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -68,7 +76,7 @@ export default function MenuChatPage() {
               key={example}
               type="button"
               onClick={() => ask(example)}
-              disabled={pending}
+              disabled={busy}
               className="shrink-0 rounded-full bg-white px-3.5 py-2 text-sm font-semibold ring-1 ring-[#dcdcd8] disabled:opacity-40"
             >
               {example}
@@ -92,6 +100,13 @@ export default function MenuChatPage() {
       </main>
 
       <footer className="shrink-0 space-y-2 border-t border-[#e6e6e3] bg-white px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
+        {closed && (
+          <p role="status" className="rounded-xl bg-[#f4f4f2] px-4 py-3 text-sm leading-relaxed text-[#4a4a46]">
+            {status.reason === 'DAILY_LIMIT'
+              ? '오늘 메뉴 찾기 횟수를 다 썼어요. 내일 다시 열려요. 그동안은 레시피 이름으로 찾아 주세요.'
+              : '지금은 메뉴 찾기를 쓸 수 없어요. 레시피 이름으로 찾아 주세요.'}
+          </p>
+        )}
         <form onSubmit={submit} className="flex gap-2">
           <label className="min-w-0 flex-1">
             <span className="sr-only">어떤 메뉴를 찾을까요</span>
@@ -99,13 +114,14 @@ export default function MenuChatPage() {
               value={text}
               onChange={(e) => setText(e.target.value)}
               maxLength={50}
+              disabled={closed}
               placeholder="예: 집들이 음식"
               className="h-12 w-full rounded-full bg-[#f4f4f2] px-5 outline-none focus:ring-2 focus:ring-[#111111]"
             />
           </label>
           <button
             type="submit"
-            disabled={pending || text.trim().length < 2}
+            disabled={busy || text.trim().length < 2}
             className="h-12 shrink-0 rounded-full bg-[#111111] px-5 font-bold text-white disabled:opacity-40"
           >
             보내기

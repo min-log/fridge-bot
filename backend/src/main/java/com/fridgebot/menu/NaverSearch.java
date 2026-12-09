@@ -11,6 +11,11 @@ public interface NaverSearch {
 	 */
 	List<SearchResult> blog(String query, int display);
 
+	/** 키가 있는가 */
+	default boolean configured() {
+		return true;
+	}
+
 	/** HTML 태그와 문자 참조를 걷어 낸 검색 결과 한 건 */
 	record SearchResult(String title, String description, String link) {
 	}

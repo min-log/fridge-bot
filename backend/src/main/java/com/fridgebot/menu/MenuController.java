@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -16,6 +17,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class MenuController {
 
 	private final MenuService menuService;
+
+	/** 메뉴 찾기를 지금 쓸 수 있는지 (오늘 검색 한도를 다 썼으면 닫힌다) */
+	@GetMapping("/status")
+	public MenuViews.Status status() {
+		return menuService.status();
+	}
 
 	/** "집들이 음식" 같은 질문 → 메뉴 후보 (우리 레시피가 있으면 그 번호) */
 	@PostMapping("/search")

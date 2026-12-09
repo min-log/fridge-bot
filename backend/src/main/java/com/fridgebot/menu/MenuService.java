@@ -68,6 +68,19 @@ public class MenuService {
 
 	private final TransactionTemplate transaction;
 
+	private final NaverQuota naverQuota;
+
+	/** 메뉴 찾기를 지금 쓸 수 있는지 (화면이 질문 받기 전에 막는 데 쓴다) */
+	public MenuViews.Status status() {
+		if (!naver.configured()) {
+			return new MenuViews.Status(false, "NOT_CONFIGURED");
+		}
+		if (naverQuota.exhausted()) {
+			return new MenuViews.Status(false, "DAILY_LIMIT");
+		}
+		return new MenuViews.Status(true, null);
+	}
+
 	public MenuViews.SearchResult search(Long userId, String question) {
 		Long householdId = householdService.requireHouseholdId(userId);
 		String q = question.strip().replaceAll("\\s+", " ");
@@ -77,6 +90,7 @@ public class MenuService {
 			return view(householdId, q, cached.get());
 		}
 		// 같은 질문은 하루 동안 검색·AI 없이 답하므로 횟수를 세지 않는다
+		requireNaverOpen();
 		aiGateway.acquireDailyQuota(AiFeature.MENU, userId);
 		List<SearchResult> results = searchNaver(q, MENU_SEARCH_RESULTS);
 		List<String> menus = withDishesFromOurRecipes(householdId,
@@ -98,6 +112,7 @@ public class MenuService {
 			log.info("메뉴 레시피: DB에 있음");
 			return new MenuViews.Resolved(name, inDb.get(), false, List.of());
 		}
+		requireNaverOpen();
 		aiGateway.acquireDailyQuota(AiFeature.RECIPE_GEN, userId);
 		List<SearchResult> results = searchNaver(name + " 레시피", RECIPE_SEARCH_RESULTS);
 		List<MenuViews.Link> links = links(results);
@@ -173,12 +188,27 @@ public class MenuService {
 		return recipes.findClosestTitle(householdId, name.replace(" ", ""), TITLE_SIMILARITY);
 	}
 
+	/** 오늘 네이버 한도를 다 썼으면 AI 횟수를 쓰기 전에 막는다 */
+	private void requireNaverOpen() {
+		if (naverQuota.exhausted()) {
+			throw dailyLimit();
+		}
+	}
+
+	private static ApiException dailyLimit() {
+		return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "MENU_SEARCH_DAILY_LIMIT",
+				"오늘 메뉴 찾기 횟수를 다 썼어요. 내일 다시 이용해 주세요.");
+	}
+
 	private List<SearchResult> searchNaver(String query, int display) {
 		try {
 			return naver.blog(query, display);
 		}
 		catch (UnavailableException ex) {
 			log.warn("네이버 검색을 쓸 수 없음 code={}: {}", ex.getCode(), ex.getMessage());
+			if ("NAVER_LIMIT".equals(ex.getCode())) {
+				throw dailyLimit();
+			}
 			throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "MENU_SEARCH_UNAVAILABLE",
 					"지금은 메뉴를 찾을 수 없어요. 레시피 이름으로 찾아 주세요.");
 		}

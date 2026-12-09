@@ -19,6 +19,7 @@ const messages: Record<string, string> = {
   BOUGHT_ITEM_USED: '이미 쓰거나 버린 재료라 되돌릴 수 없어요.',
   SHOPPING_ITEM_ALREADY_BOUGHT: '이미 산 것으로 표시했어요.',
   SHOPPING_ITEM_EXISTS: '이미 장보기 목록에 있어요.',
+  MENU_SEARCH_DAILY_LIMIT: '오늘 메뉴 찾기 횟수를 다 썼어요. 내일 다시 이용해 주세요.',
   MENU_SEARCH_UNAVAILABLE: '지금은 메뉴를 찾을 수 없어요. 레시피 이름으로 찾아 주세요.',
 }
 

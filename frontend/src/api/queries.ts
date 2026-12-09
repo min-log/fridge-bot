@@ -2,7 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { useState } from 'react'
 import { api } from './client'
 import type {
-  AddedFromRecipe, ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MenuResolved, MenuSearchResult, MonthlySpending, NewItem,
+  AddedFromRecipe, ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MenuResolved, MenuSearchResult, MenuStatus, MonthlySpending, NewItem,
   Receipt, ReceiptAccepted,
   ReceiptConfirmed, RecipeDetail, RecipePage, ShoppingItem, ShoppingList, StorageLocation,
 } from './types'
@@ -286,4 +286,10 @@ export function useDeleteShoppingItem() {
     mutationFn: (item: ShoppingItem) => api<void>('DELETE', `/api/shopping-items/${item.id}?version=${item.version}`),
     onSettled: () => afterShoppingChange(qc),
   })
+}
+
+/** 메뉴 찾기를 지금 쓸 수 있는지. 오늘 검색 한도를 다 쓰면 닫힌다 (자정에 다시 열림) */
+export const menuStatusKey = ['menu-status'] as const
+export function useMenuStatus() {
+  return useQuery({ queryKey: menuStatusKey, queryFn: () => api<MenuStatus>('GET', '/api/menus/status'), staleTime: 60_000 })
 }
