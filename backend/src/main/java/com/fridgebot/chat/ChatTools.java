@@ -120,7 +120,7 @@ class ChatTools {
 				categories);
 	}
 
-	@Tool(description = "재료가 들어간 우리 레시피를 찾는다 (최대 5개, 냉장고에 있는 재료가 많은 것 먼저). 찾은 레시피는 화면에 카드로 보인다. 요리·레시피·메뉴를 물으면 부른다")
+	@Tool(description = "재료가 모두 들어간 우리 레시피를 찾는다 (최대 5개, 냉장고에 있는 재료가 많은 것 먼저). 다 든 것이 없으면 하나라도 든 것. 찾은 레시피는 화면에 카드로 보인다")
 	public List<String> findRecipes(@ToolParam(description = "재료 이름들, 쉼표로. 예: 바나나 또는 두부,대파") String ingredients,
 			ToolContext toolContext) {
 		ChatContext context = ChatContext.from(toolContext);
@@ -130,17 +130,21 @@ class ChatTools {
 		if (names.isEmpty()) {
 			throw new IllegalArgumentException("재료 이름이 필요해요");
 		}
-		return showRecipes(context, names);
+		List<RecipeViews.Summary> found = recipeService.usingAllIngredients(context.householdId(),
+				names.stream().map(List::of).toList(), MAX_RECIPES);
+		if (found.isEmpty()) {
+			found = recipeService.usingAnyIngredient(context.householdId(), names, MAX_RECIPES);
+		}
+		return showRecipes(context, found, String.join(", ", names) + "이(가) 들어간 우리 레시피는 없어요");
 	}
 
-	/** 레시피를 찾아 화면 카드로 두고, 모델에 줄 짧은 설명을 돌려준다 */
-	List<String> showRecipes(ChatContext context, List<String> names) {
-		List<RecipeViews.Summary> found = recipeService.usingIngredients(context.householdId(), names, MAX_RECIPES);
+	/** 찾은 레시피를 화면 카드로 두고, 모델에 줄 짧은 설명을 돌려준다 */
+	static List<String> showRecipes(ChatContext context, List<RecipeViews.Summary> found, String whenEmpty) {
 		context.showRecipes(found.stream()
 			.map(r -> new ChatViews.RecipeCard(r.id(), r.title(), r.ingredientCount(), r.ownedCount()))
 			.toList());
 		if (found.isEmpty()) {
-			return List.of(String.join(", ", names) + "이(가) 들어간 우리 레시피는 없어요");
+			return List.of(whenEmpty);
 		}
 		return found.stream()
 			.map(r -> r.title() + " (재료 " + r.ingredientCount() + "개 중 " + r.ownedCount() + "개가 냉장고에 있음)")

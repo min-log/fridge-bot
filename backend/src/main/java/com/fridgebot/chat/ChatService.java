@@ -15,6 +15,8 @@ import com.fridgebot.ai.AiProperties;
 import com.fridgebot.ai.AiRequest;
 import com.fridgebot.common.TimeConfig;
 import com.fridgebot.household.HouseholdService;
+import com.fridgebot.recipe.RecipeService;
+import com.fridgebot.recipe.RecipeViews;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.Message;
@@ -51,6 +53,8 @@ public class ChatService {
 	private final AiProperties properties;
 
 	private final ChatTools tools;
+
+	private final RecipeService recipeService;
 
 	private final ToolCallingManager toolCallingManager;
 
@@ -100,29 +104,61 @@ public class ChatService {
 		return new ChatViews.Answer(FALLBACK, List.of(), context.recipes(), menuQuery(context), "FALLBACK");
 	}
 
-	/** 요리 질문에 끝까지 우리 레시피를 못 찾았으면 메뉴 추천으로 찾아볼 말 */
+	/** 우리 레시피가 없거나 비슷한 것만 있을 때 메뉴 추천으로 찾아볼 말 */
 	private static String menuQuery(ChatContext context) {
-		return context.recipes().isEmpty() ? context.menuQuery() : null;
+		return context.menuQuery();
 	}
 
 	/**
 	 * 요리를 묻는 질문이면 레시피를 미리 찾아 카드로 두고 지시문에 넣는다. 작은 모델이 도구를 안 불러도 답할 수 있게.
-	 * 질문에 재료가 없으면("오늘 뭐 해먹지") 냉장고 재료로 찾는다
+	 * <ol>
+	 * <li>질문에 재료·요리 말이 없으면("오늘 뭐 해먹지") 냉장고 재료가 하나라도 든 레시피</li>
+	 * <li>이름이 그 말인 레시피 ("소고기 비빔밥" → 소고기비빔밥)</li>
+	 * <li>말한 재료가 모두 든 레시피 ("두부랑 대파로")</li>
+	 * <li>마지막 낱말이 이름에 든 레시피 ("비빔밥"). 찾는 것과 다르니 메뉴 추천 링크도 준다</li>
+	 * </ol>
+	 * 재료 하나만 맞는 레시피는 보이지 않는다: "소고기 비빔밥"에 소고기무국이 나오지 않게
 	 */
 	private String prefetchRecipes(ChatContext context, String question) {
 		if (!CookingQuestion.asksCooking(question)) {
 			return null;
 		}
+		Long householdId = context.householdId();
 		List<String> asked = CookingQuestion.ingredients(question);
-		List<String> names = asked.isEmpty() ? tools.fridgeNames(context.householdId()) : CookingQuestion.searchNames(question);
-		if (names.isEmpty()) {
-			return null;
+		if (asked.isEmpty()) {
+			List<String> fridge = tools.fridgeNames(householdId);
+			if (fridge.isEmpty()) {
+				return null;
+			}
+			List<String> found = ChatTools.showRecipes(context,
+					recipeService.usingAnyIngredient(householdId, fridge, ChatTools.MAX_RECIPES), "");
+			return context.recipes().isEmpty() ? "냉장고 재료로 만들 수 있는 우리 레시피는 없어요"
+					: "냉장고 재료로 찾은 우리 레시피 (화면 아래에 카드로 보여):\n- " + String.join("\n- ", found);
 		}
-		List<String> found = tools.showRecipes(context, names);
-		String about = asked.isEmpty() ? "냉장고 재료" : String.join(", ", asked);
-		context.searchMenusFor(asked.isEmpty() ? question.strip() : String.join(" ", asked) + " 요리");
-		return context.recipes().isEmpty() ? about + "이(가) 들어간 우리 레시피는 없어요. 없다고 솔직히 말하고, 아래 버튼으로 메뉴 추천에서 찾아볼 수 있다고 알려 줘"
-				: about + "로 찾은 우리 레시피 (화면 아래에 카드로 보여):\n- " + String.join("\n- ", found);
+		String dish = String.join(" ", asked);
+		String menuQuery = asked.size() == 1 ? dish + " 요리" : dish;
+		List<RecipeViews.Summary> byName = recipeService.titled(householdId, dish, ChatTools.MAX_RECIPES);
+		if (!byName.isEmpty()) {
+			return "'" + dish + "' 레시피 (화면 아래에 카드로 보여):\n- "
+					+ String.join("\n- ", ChatTools.showRecipes(context, byName, ""));
+		}
+		List<RecipeViews.Summary> withAll = recipeService.usingAllIngredients(householdId,
+				CookingQuestion.searchNames(question), ChatTools.MAX_RECIPES);
+		if (!withAll.isEmpty()) {
+			return dish + "이(가) 다 들어간 우리 레시피 (화면 아래에 카드로 보여):\n- "
+					+ String.join("\n- ", ChatTools.showRecipes(context, withAll, ""));
+		}
+		context.searchMenusFor(menuQuery);
+		String last = asked.getLast();
+		List<RecipeViews.Summary> similar = asked.size() > 1
+				? recipeService.titled(householdId, last, ChatTools.MAX_RECIPES) : List.of();
+		if (!similar.isEmpty()) {
+			return "'" + dish + "' 레시피는 우리 레시피에 없어요. 없다고 먼저 말하고, 이름에 '" + last
+					+ "'이(가) 든 비슷한 레시피가 카드로 보인다고, 아래 버튼으로 메뉴 추천에서 '" + menuQuery + "'를 찾아볼 수 있다고 알려 줘:\n- "
+					+ String.join("\n- ", ChatTools.showRecipes(context, similar, ""));
+		}
+		return "'" + dish + "' 레시피는 우리 레시피에 없어요. 없다고 솔직히 말하고, 아래 버튼으로 메뉴 추천에서 '" + menuQuery
+				+ "'를 찾아볼 수 있다고 알려 줘";
 	}
 
 	static String system(LocalDate today, String fridge, String recipes) {
@@ -135,8 +171,8 @@ public class ChatService {
 				- 재료가 있는지, 얼마나 남았는지, 냉장고에 뭐가 있는지: searchInventory (전부 볼 때는 name을 빈 문자열로)
 				- 임박한 재료, 곧 상하는 것, 먼저 먹을 것, 버려야 할 것: listExpiringItems (daysLeft가 음수면 유통기한이 지났어)
 				- 식비: getSpendingSummary. "이번 달"은 이달 1일부터 오늘까지, "이번 주"는 이번 월요일부터 오늘까지
-				- 사용자가 무엇을 먹었다·썼다고 하면 suggestConsume. 재고는 바로 바뀌지 않고, 아래 버튼을 눌러야 반영된다고 말해
-				- 무엇을 만들 수 있는지, 요리·레시피·메뉴를 물으면: findRecipes. 아래에 찾아 둔 레시피가 있으면 그것으로 바로 답해. 레시피 이름만 말하고, 우리 레시피에 없는 요리를 지어내지 마
+				- 사용자가 무엇을 먹었다·썼다고 할 때만 suggestConsume. 재고는 바로 바뀌지 않고, 아래 버튼을 눌러야 반영된다고 말해. 레시피·요리를 물을 때는 재료를 쓰거나 빼는 얘기를 하지 마
+				- 무엇을 만들 수 있는지, 요리·레시피·메뉴를 물으면: findRecipes. 아래에 찾아 둔 레시피가 있으면 그것으로 바로 답해. 레시피 이름만 말하고, 카드를 누르면 만드는 법을 볼 수 있다고 알려 줘. 찾은 레시피에 없는 요리를 만들 수 있다고 하지 마
 				- 냉장고·식비와 상관없는 질문에는 할 수 있는 일을 짧게 알려 줘
 				답은 세 문장 안팎의 친근한 존댓말(~해요)로. 표·제목·굵은 글씨·JSON·번호 매기기 없이 쓰고, 금액은 "12,300원"처럼 써.
 

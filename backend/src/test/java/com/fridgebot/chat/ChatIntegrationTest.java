@@ -212,9 +212,52 @@ class ChatIntegrationTest extends IntegrationTestSupport {
 		MvcTestResult result = chat(owner, tag + "바나나로 뭐 해먹지?");
 
 		assertThat(result).bodyJson().extractingPath("$.recipes").asArray().isEmpty();
-		assertThat(ai.prompts().getFirst().getContents()).contains(tag + "바나나이(가) 들어간 우리 레시피는 없어요");
+		assertThat(ai.prompts().getFirst().getContents()).contains("'" + tag + "바나나' 레시피는 우리 레시피에 없어요");
 		// 네이버 검색은 하지 않고, 사용자가 누르면 메뉴 추천에서 찾도록 검색어만 준다
 		assertThat(result).bodyJson().extractingPath("$.menuQuery").isEqualTo(tag + "바나나 요리");
+	}
+
+	@Test
+	void findsADishByNameAndNeverShowsRecipesThatOnlyShareOneWord() throws Exception {
+		Long exact = recipe(tag + "소고기비빔밥", tag + "소고기", tag + "밥");
+		recipe(tag + "소고기무국", tag + "소고기", tag + "무");
+		ai.thenReturn("소고기비빔밥 레시피가 있어요.").thenReturn("없어요.");
+
+		MvcTestResult byName = chat(owner, tag + "소고기 비빔밥 만들기");
+
+		assertThat(byName).bodyJson().extractingPath("$.recipes[*].recipeId").asArray().containsExactly(exact.intValue());
+		assertThat(byName).bodyJson().extractingPath("$.menuQuery").isNull();
+
+		// 이름이 맞는 레시피가 없으면 소고기만 같은 레시피(소고기무국)는 보이지 않고, 메뉴 추천에서 찾아보게 한다
+		MvcTestResult missing = chat(owner, tag + "소고기 " + tag + "짜장 만들기");
+
+		assertThat(missing).bodyJson().extractingPath("$.recipes").asArray().isEmpty();
+		assertThat(missing).bodyJson().extractingPath("$.menuQuery").isEqualTo(tag + "소고기 " + tag + "짜장");
+	}
+
+	@Test
+	void showsSimilarDishesAndTheMenuLinkWhenTheExactDishIsMissing() throws Exception {
+		Long similar = recipe(tag + "비빔밥", tag + "밥", tag + "고추장");
+		recipe(tag + "소고기무국", tag + "소고기", tag + "무");
+		ai.thenReturn("소고기 비빔밥은 없지만 비빔밥이 있어요.");
+
+		MvcTestResult result = chat(owner, tag + "소고기 " + tag + "비빔밥 만들기");
+
+		assertThat(result).bodyJson().extractingPath("$.recipes[*].recipeId").asArray().containsExactly(similar.intValue());
+		assertThat(result).bodyJson().extractingPath("$.menuQuery").isEqualTo(tag + "소고기 " + tag + "비빔밥");
+		assertThat(ai.prompts().getFirst().getContents()).contains("레시피는 우리 레시피에 없어요. 없다고 먼저 말하고");
+	}
+
+	@Test
+	void ingredientQuestionsShowOnlyRecipesWithEveryNamedIngredient() throws Exception {
+		Long both = recipe(tag + "두부전골", tag + "두부", tag + "대파", tag + "버섯");
+		recipe(tag + "두부부침", tag + "두부", tag + "부침가루");
+		ai.thenReturn("두부전골 어때요?");
+
+		MvcTestResult result = chat(owner, tag + "두부랑 " + tag + "대파로 뭐 해먹지?");
+
+		assertThat(result).bodyJson().extractingPath("$.recipes[*].recipeId").asArray().containsExactly(both.intValue());
+		assertThat(result).bodyJson().extractingPath("$.menuQuery").isNull();
 	}
 
 	@Test

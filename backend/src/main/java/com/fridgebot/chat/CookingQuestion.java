@@ -41,15 +41,15 @@ final class CookingQuestion {
 	}
 
 	/**
-	 * 레시피를 찾을 이름들: 조사를 뗀 것과 원래 낱말 둘 다.
+	 * 낱말마다 레시피를 찾을 이름 후보: 조사를 뗀 것과 원래 낱말 둘 다.
 	 * "포도", "아보카도"처럼 끝 글자가 조사와 같은 재료가 있어, 틀린 쪽은 맞는 레시피가 없어 걸러진다
 	 */
-	static List<String> searchNames(String question) {
+	static List<List<String>> searchNames(String question) {
 		return words(question).filter(w -> !NOT_INGREDIENT.matcher(w).find())
-			.flatMap(w -> Stream.of(stripParticle(w), w))
-			.filter(CookingQuestion::looksLikeIngredient)
+			.filter(w -> looksLikeIngredient(stripParticle(w)))
+			.map(w -> Stream.of(stripParticle(w), w).filter(CookingQuestion::looksLikeIngredient).distinct().toList())
 			.distinct()
-			.limit(10)
+			.limit(5)
 			.toList();
 	}
 
