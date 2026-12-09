@@ -1,6 +1,10 @@
 import { useEffect, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 
-/** 화면 아래에서 올라오는 창. 바깥을 누르거나 Esc로 닫는다 */
+/**
+ * 화면 아래에서 올라오는 창. 바깥을 누르거나 Esc로 닫는다.
+ * body에 바로 그린다. 냉장고 칸처럼 z-index·transform이 있는 요소 안에서 열려도 아래 버튼 줄에 가리지 않게
+ */
 export default function Sheet({
   title,
   subtitle,
@@ -27,7 +31,7 @@ export default function Sheet({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-30 flex items-end justify-center bg-black/25" onClick={onClose}>
       <div
         role="dialog"
@@ -62,7 +66,8 @@ export default function Sheet({
         <div className="flex-1 overflow-y-auto px-4 pb-6">{children}</div>
         {footer}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
