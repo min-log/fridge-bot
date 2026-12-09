@@ -471,7 +471,14 @@ describe('재료 담기', () => {
     createdAt: '2026-12-02T10:00:00Z',
     ...overrides,
   })
-  const base = () => [signedIn(), expiryEstimate(), http.get('/api/me', () => HttpResponse.json(me())), http.get('/api/items', () => HttpResponse.json([]))]
+  // 읽는 중에 테스트가 끝나면 화면이 내려가며 읽기 멈춤(cancel)을 보낸다
+  const base = () => [
+    signedIn(),
+    expiryEstimate(),
+    http.get('/api/me', () => HttpResponse.json(me())),
+    http.get('/api/items', () => HttpResponse.json([])),
+    http.post('/api/receipts/7/cancel', () => new HttpResponse(null, { status: 204 })),
+  ]
 
   it('여러 재료를 골라 한 번에 담고, 담은 날 기준 유통기한을 보여 주며 수정할 수 있다', async () => {
     let bulk: unknown = null
@@ -588,12 +595,13 @@ describe('재료 담기', () => {
     let status: Receipt['status'] = 'PARSING'
     let cancels = 0
     server.use(
-      ...base(),
-      http.get('/api/receipts/7', () => HttpResponse.json(status === 'PARSING' ? receipt({ status, items: [] }) : receipt())),
+      // 같은 요청에는 앞에 둔 처리기가 먼저 답한다
       http.post('/api/receipts/7/cancel', () => {
         cancels += 1
         return new HttpResponse(null, { status: 204 })
       }),
+      ...base(),
+      http.get('/api/receipts/7', () => HttpResponse.json(status === 'PARSING' ? receipt({ status, items: [] }) : receipt())),
     )
     const reading = renderApp('/receipts/7')
     expect(await screen.findByText('두부가 영수증을 읽고 있어요')).toBeInTheDocument()
