@@ -53,6 +53,16 @@ public interface RecipeRepository extends JpaRepository<Recipe, Long> {
 			limit :limit""", nativeQuery = true)
 	List<String> findTitlesIn(Long householdId, String text, int limit);
 
+	/** 가진 재료(이름 그대로)가 많이 들어간 레시피부터. 메뉴 추천의 후보를 찾는다 (임베딩이 없을 때도 쓴다) */
+	@Query(value = """
+			select r.id from recipes r join recipe_ingredients i on i.recipe_id = r.id
+			where (r.household_id is null or r.household_id = :householdId) and r.hidden = false
+			  and i.normalized_name in (:names)
+			group by r.id
+			order by count(distinct i.normalized_name) desc, r.id
+			limit :limit""", nativeQuery = true)
+	List<Long> findUsingIngredients(Long householdId, Collection<String> names, int limit);
+
 	@Query("""
 			select r from Recipe r
 			where r.id = :id and (r.householdId is null or r.householdId = :householdId) and r.hidden = false""")

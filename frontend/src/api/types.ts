@@ -261,3 +261,54 @@ export interface MenuStatus {
   /** DAILY_LIMIT: 오늘 검색 한도를 다 씀, NOT_CONFIGURED: 검색 키 없음 */
   reason: 'DAILY_LIMIT' | 'NOT_CONFIGURED' | null
 }
+
+/** 냉장고 재료로 추천한 레시피 하나 */
+export interface Recommendation {
+  recipeId: number
+  title: string
+  /** 추천 이유 한 문장 */
+  reason: string
+  ingredientCount: number
+  ownedCount: number
+  /** 이 레시피가 쓰는 유통기한 임박 재료 */
+  expiring: string[]
+}
+
+/** GET /api/recommendations */
+export interface RecommendationResult {
+  items: Recommendation[]
+  /** 냉장고의 유통기한 임박 재료 */
+  expiring: string[]
+  /** AI: AI가 골라 이유를 씀, RULE: AI 없이 점수 순, EMPTY_FRIDGE: 냉장고가 빔 */
+  source: 'AI' | 'RULE' | 'EMPTY_FRIDGE'
+}
+
+/** 대화에서 두부가 만든 제안. 버튼을 눌러야 반영된다 (POST /api/items/{itemId}/consume) */
+export interface ChatAction {
+  type: 'CONSUME'
+  itemId: number
+  version: number
+  name: string
+  amount: number
+  unit: QuantityUnit
+}
+
+/** 대화 답에 붙는 우리 레시피. 누르면 레시피 화면 */
+export interface ChatRecipe {
+  recipeId: number
+  title: string
+  ingredientCount: number
+  /** 냉장고에 있는 재료 수 */
+  ownedCount: number
+}
+
+/** POST /api/chat */
+export interface ChatAnswer {
+  text: string
+  actions: ChatAction[]
+  recipes: ChatRecipe[]
+  /** 요리를 물었는데 우리 레시피가 없을 때 메뉴 추천(네이버 검색)에 넘길 말. 누를 때만 검색한다 */
+  menuQuery?: string | null
+  /** AI: 도구로 확인해 답함, FALLBACK: 지금은 답할 수 없음 */
+  source: 'AI' | 'FALLBACK'
+}

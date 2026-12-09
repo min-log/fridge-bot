@@ -2,20 +2,20 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { entries, locationLabels } from '../api/labels'
-import { useItems, useMe } from '../api/queries'
-import type { InventoryItem, StorageLocation } from '../api/types'
+import { useItems, useMe, useTodayRecommendations } from '../api/queries'
+import type { InventoryItem, Recommendation, StorageLocation } from '../api/types'
 import { ErrorText } from '../components/ui'
+import { resetFridgeChat } from '../chat/fridgeChat'
 import { resetMenuChat } from '../menus/menuChat'
 import Wordmark from '../components/Wordmark'
 import ItemRow from './ItemRow'
 import { itemLook } from './itemLook'
 import SettingsSheet from './SettingsSheet'
-import Sheet, { ComingSoon } from './Sheet'
-import Tofu, { TofuFace } from './Tofu'
+import Tofu from './Tofu'
 import { tofuBubble, URGENT_DAYS, type DoorPhase } from './tofuLines'
 import { useFridgeDoor } from './useFridgeDoor'
 
-type Panel = 'settings' | 'chat' | null
+type Panel = 'settings' | null
 
 // 하단 버튼 영역 높이와 바닥 높이. 냉장고·두부·목록 위치를 모두 여기에 맞춘다
 const BAR = '92px'
@@ -63,6 +63,7 @@ export default function FridgePage() {
     }
   }
   const all = items.data ?? []
+  const today = useTodayRecommendations().data ?? []
   const urgentCount = all.filter((i) => i.daysLeft <= URGENT_DAYS).length
   const close = () => setPanel(null)
 
@@ -86,6 +87,7 @@ export default function FridgePage() {
           <IconButton label="장보기 목록" onClick={() => navigate('/shopping')} icon={<CartIcon />} />
           <IconButton label="설정" onClick={() => setPanel('settings')} icon={<GearIcon />} />
         </nav>
+        {!door.isOpen && today.length > 0 && <TodayPicks items={today} />}
       </header>
 
       {peek !== 'gone' && (
@@ -188,7 +190,10 @@ export default function FridgePage() {
         {door.isOpen ? (
           <button
             type="button"
-            onClick={() => setPanel('chat')}
+            onClick={() => {
+              resetFridgeChat(queryClient)
+              navigate('/chat', { state: { start: 'fridge' } })
+            }}
             className="flex h-14 flex-[1.25] items-center justify-center gap-2 rounded-2xl bg-[#111111] text-[15px] font-bold text-white"
           >
             <ChatIcon />
@@ -209,13 +214,30 @@ export default function FridgePage() {
         )}
       </div>
 
-      {panel === 'chat' && (
-        <Sheet title="오늘 뭐 해먹지?" subtitle={`냉장고 재료 ${all.length}개를 보고 골라 줘요`} icon={<TofuFace />} onClose={close}>
-          <ComingSoon lines={['두부에게 편하게 물어보면 메뉴를 골라 줘요', '예: "두부로 10분 안에 되는 거"']} />
-        </Sheet>
-      )}
       {panel === 'settings' && <SettingsSheet onClose={close} />}
     </div>
+  )
+}
+
+/** 오늘 냉장고 재료로 받은 추천. 그날만 이름만 짧게 보이고, 누르면 레시피 (뒤로 가면 냉장고) */
+function TodayPicks({ items }: { items: Recommendation[] }) {
+  return (
+    <section aria-label="오늘의 추천" className="col-span-2 row-start-3 mt-3 min-w-0">
+      <p className="text-xs font-semibold text-[#8a8a85]">오늘의 추천</p>
+      <ul className="-mx-5 mt-1.5 flex gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+        {items.map((item) => (
+          <li key={item.recipeId} className="shrink-0">
+            <Link
+              to={`/recipes/${item.recipeId}`}
+              aria-label={`${item.title} (${item.ingredientCount}개 중 ${item.ownedCount}개 있어요)`}
+              className="block rounded-full bg-white px-3.5 py-1.5 text-sm font-semibold ring-1 ring-[#dcdcd8]"
+            >
+              {item.title}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

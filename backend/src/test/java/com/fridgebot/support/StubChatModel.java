@@ -51,6 +51,31 @@ public class StubChatModel implements ChatModel {
 		return this;
 	}
 
+	/** 도구를 부르는 답. arguments는 JSON */
+	public StubChatModel thenCallTool(String name, String arguments) {
+		script.add(prompt -> {
+			AssistantMessage message = AssistantMessage.builder()
+				.content("")
+				.toolCalls(List.of(new AssistantMessage.ToolCall("call-" + prompts.size(), "function", name, arguments)))
+				.build();
+			return new ChatResponse(
+					List.of(new Generation(message, ChatGenerationMetadata.builder().finishReason("tool_use").build())),
+					ChatResponseMetadata.builder().usage(new DefaultUsage(800, 50)).model("stub").build());
+		});
+		return this;
+	}
+
+	/** 마지막으로 받은 요청에 들어 있는 도구 결과들 (오래된 것부터) */
+	public List<String> toolResults() {
+		return prompts.getLast()
+			.getInstructions()
+			.stream()
+			.filter(m -> m instanceof org.springframework.ai.chat.messages.ToolResponseMessage)
+			.flatMap(m -> ((org.springframework.ai.chat.messages.ToolResponseMessage) m).getResponses().stream())
+			.map(org.springframework.ai.chat.messages.ToolResponseMessage.ToolResponse::responseData)
+			.toList();
+	}
+
 	public StubChatModel thenThrow(RuntimeException ex) {
 		script.add(prompt -> {
 			throw ex;

@@ -1,5 +1,7 @@
 package com.fridgebot.recipe;
 
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +18,7 @@ import com.fridgebot.shopping.ShoppingItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,7 +43,7 @@ public class RecipeService {
 	/** 이름으로 찾기. 빈 검색어면 전체를 이름순으로 */
 	public RecipeViews.Page search(Long userId, String query, int page) {
 		Long householdId = householdService.requireHouseholdId(userId);
-		String q = RecipeNames.normalize(query).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+		String q = escapeLike(RecipeNames.normalize(query));
 		return page(householdId, recipes.search(householdId, q, PageRequest.of(page, PAGE_SIZE)));
 	}
 
@@ -116,6 +119,78 @@ public class RecipeService {
 	private Recipe visible(Long recipeId, Long householdId) {
 		return recipes.findVisible(recipeId, householdId)
 			.orElseThrow(() -> ApiException.notFound("RECIPE_NOT_FOUND", "레시피를 찾을 수 없습니다."));
+	}
+
+	/** 이름에 이 말이 든 레시피 (같은 이름 → 이 말로 시작 → 들어 있음). 대화에서 "소고기 비빔밥 만들기" */
+	public List<RecipeViews.Summary> titled(Long householdId, String dish, int limit) {
+		String q = RecipeNames.normalize(dish);
+		if (q.length() < 2) {
+			return List.of();
+		}
+		return page(householdId, recipes.search(householdId, escapeLike(q), PageRequest.of(0, limit))).items();
+	}
+
+	/**
+	 * 재료가 하나라도(같은 말 포함) 들어간 레시피 (대화에서 "오늘 뭐 해먹지?"에 냉장고 재료로)
+	 */
+	public List<RecipeViews.Summary> usingAnyIngredient(Long householdId, Collection<String> names, int limit) {
+		return usingIngredients(householdId, names.stream().map(List::of).toList(), false, limit);
+	}
+
+	/**
+	 * 재료마다 하나 이상 들어간 레시피만 (대화에서 "두부랑 대파로 뭐 만들어?").
+	 * 재료 하나는 이름 후보 여러 개일 수 있다 (조사를 뗀 것과 원래 낱말)
+	 */
+	public List<RecipeViews.Summary> usingAllIngredients(Long householdId, List<? extends Collection<String>> ingredients,
+			int limit) {
+		return usingIngredients(householdId, ingredients, true, limit);
+	}
+
+	private List<RecipeViews.Summary> usingIngredients(Long householdId, List<? extends Collection<String>> ingredients,
+			boolean all, int limit) {
+		List<Set<String>> groups = ingredients.stream()
+			.map(names -> RecipeNames.withSynonyms(names.stream()
+				.map(RecipeNames::canonical)
+				.filter(n -> !n.isEmpty())
+				.collect(Collectors.toSet())))
+			.filter(g -> !g.isEmpty())
+			.toList();
+		if (groups.isEmpty()) {
+			return List.of();
+		}
+		Set<String> query = groups.stream().flatMap(Set::stream).collect(Collectors.toSet());
+		List<Long> ids = recipes.findUsingIngredients(householdId, query, all ? 100 : limit * 3);
+		if (all && groups.size() > 1 && !ids.isEmpty()) {
+			Map<Long, Set<String>> names = recipes.ingredientNames(ids)
+				.stream()
+				.collect(Collectors.groupingBy(RecipeRepository.IngredientName::getRecipeId,
+						Collectors.mapping(RecipeRepository.IngredientName::getNormalizedName, Collectors.toSet())));
+			ids = ids.stream()
+				.filter(id -> groups.stream()
+					.allMatch(g -> names.getOrDefault(id, Set.of()).stream().anyMatch(g::contains)))
+				.limit(limit * 3L)
+				.toList();
+		}
+		if (ids.isEmpty()) {
+			return List.of();
+		}
+		Map<Long, Recipe> byId = recipes.findAllById(ids)
+			.stream()
+			.collect(Collectors.toMap(Recipe::getId, r -> r));
+		List<Long> order = ids;
+		List<RecipeViews.Summary> found = page(householdId,
+				new SliceImpl<>(ids.stream().map(byId::get).toList())).items();
+		// 찾는 재료가 많이 든 것들 안에서, 냉장고에 있는 재료가 많은 것(바로 만들기 쉬운 것) 먼저
+		return found.stream()
+			.sorted(Comparator.comparingInt(RecipeViews.Summary::ownedCount)
+				.reversed()
+				.thenComparing(r -> order.indexOf(r.id())))
+			.limit(limit)
+			.toList();
+	}
+
+	private static String escapeLike(String q) {
+		return q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
 	}
 
 	/** 목록 한 쪽: 레시피마다 재료 중 몇 개가 냉장고에 있는지 함께 */

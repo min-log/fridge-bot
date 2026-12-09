@@ -29,7 +29,8 @@ spring:
     model:
       # anthropic(Claude API) 또는 ollama(내 컴퓨터의 로컬 모델). app.ai.provider와 같은 값 (ADR 0023)
       chat: ${AI_CHAT_PROVIDER:anthropic}
-      embedding: none
+      # none(끔) 또는 ollama. 끄면 메뉴 추천은 재료 이름 일치로만 레시피를 찾는다 (ADR 0027)
+      embedding: ${AI_EMBEDDING_PROVIDER:none}
     # 재시도는 AiGateway가 맡는다. Ollama 호출에 Spring AI 재시도까지 켜면 시도 횟수가 곱해짐
     retry:
       max-attempts: 0
@@ -39,6 +40,10 @@ spring:
       # 재시도는 AiGateway가 맡는다. SDK 재시도까지 켜면 시도 횟수가 곱해짐 (ADR 0016)
       max-retries: 0
     # ollama.base-url은 적지 않으면 http://localhost:11434 (바꿀 때만 SPRING_AI_OLLAMA_BASE_URL)
+    ollama:
+      embedding:
+        options:
+          model: ${AI_EMBEDDING_MODEL:bge-m3}
   http:
     clients:
       # Spring의 RestClient는 Ollama 호출만 쓴다. 로컬 비전 모델은 영수증 한 장에 1분을 넘기기도 함
@@ -80,9 +85,15 @@ app:
     receipt-model: ${AI_RECEIPT_MODEL}
     # 메뉴 찾기·레시피 정리. 따로 정하지 않으면 영수증 모델을 같이 쓴다 (모델을 하나만 받아 두면 됨)
     text-model: ${AI_TEXT_MODEL:${AI_RECEIPT_MODEL}}
+    # 레시피 추천 임베딩 모델 (1024차원이어야 한다: recipe_embeddings.embedding)
+    embedding-model: ${AI_EMBEDDING_MODEL:bge-m3}
     monthly-budget-usd: ${AI_MONTHLY_BUDGET_USD}
     # 타임아웃·429·5xx일 때 다시 부르기 전 기다리는 시간 (최대 2회)
     retry-backoff: 1s, 3s
+  recommend:
+    # 기다리는 레시피를 임베딩하는 작업. 켠 뒤 잠시 기다렸다가 시작하고, 끝나면 이만큼 쉬고 다시 본다
+    embed-initial-delay: 20s
+    embed-interval: 1m
   naver:
     # 키는 NAVER_CLIENT_ID·NAVER_CLIENT_SECRET 환경변수. 없으면 메뉴 찾기만 안 된다
     base-url: https://openapi.naver.com

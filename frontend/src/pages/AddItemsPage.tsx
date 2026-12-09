@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useState, type ChangeEvent, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
+import { TopBar } from '../components/Layout'
 import { ApiError } from '../api/client'
 import { categoryLabels, locationLabels, unitLabels } from '../api/labels'
 import { useCreateItems, useItems, useUploadReceipt } from '../api/queries'
@@ -69,14 +70,9 @@ export default function AddItemsPage() {
   const tooMany = picked.length > max
 
   return (
-    <div className="mx-auto min-h-dvh max-w-lg bg-white px-5 pb-32 pt-[max(12px,env(safe-area-inset-top))]">
-      <header className="flex items-center gap-2.5 pb-1">
-        <Link to="/" aria-label="냉장고로 돌아가기" className="flex size-10 items-center justify-center -ml-2 rounded-xl">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M15 18l-6-6 6-6" />
-          </svg>
-        </Link>
-        <span className="text-[15px] font-bold text-[#6b6b66]">재료 담기</span>
+    <div className="mx-auto min-h-dvh max-w-lg bg-white px-5 pb-32 pt-[max(4px,env(safe-area-inset-top))]">
+      <header>
+        <TopBar title="재료 담기" titleAs="p" />
       </header>
 
       {/* 긴 영수증을 읽던 두부가 묻는 말풍선 */}

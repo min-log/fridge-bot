@@ -1,6 +1,7 @@
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { useAddFromRecipe, useRecipe, useReportRecipe, useToggleSaved } from '../api/queries'
 import type { RecipeDetail, RecipeIngredient } from '../api/types'
+import { backFrom } from '../chat/backLink'
 import { SubPage } from '../components/Layout'
 import { Button, ErrorText } from '../components/ui'
 
@@ -8,9 +9,11 @@ import { Button, ErrorText } from '../components/ui'
 export default function RecipePage() {
   const id = Number(useParams().id)
   const recipe = useRecipe(id)
+  // 대화에서 왔으면 그 대화로 돌아간다
+  const back = backFrom(useLocation().state)
 
   return (
-    <SubPage title={recipe.data?.title ?? '레시피'} action={recipe.data && <SaveButton recipe={recipe.data} />}>
+    <SubPage title={recipe.data?.title ?? '레시피'} back={back} action={recipe.data && <SaveButton recipe={recipe.data} />}>
       {recipe.isPending && <p className="py-6 text-sm text-[#8a8a85]">불러오는 중…</p>}
       <ErrorText error={recipe.error} />
       {recipe.data && <RecipeBody recipe={recipe.data} />}

@@ -2,7 +2,8 @@ import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
 import type { InventoryItem, Me } from '../api/types'
 
-export const server = setupServer()
+/** 모든 테스트에 깔리는 기본 응답 (테스트에서 server.use로 덮어쓴다): 홈의 오늘의 추천은 기본으로 없음 */
+export const server = setupServer(http.get('/api/recommendations/today', () => HttpResponse.json({ items: [] })))
 
 export const me = (household: Me['household'] = { id: 1, name: '우리 집', role: 'OWNER' }): Me => ({
   id: 1,

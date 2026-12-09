@@ -1,29 +1,41 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { api, ApiError } from '../api/client'
-import { menuStatusKey, useMenuStatus } from '../api/queries'
-import type { MenuCandidate, MenuSearchResult } from '../api/types'
+import { keys, menuStatusKey, useMenuStatus } from '../api/queries'
+import type { MenuCandidate, MenuSearchResult, RecommendationResult } from '../api/types'
 import { errorMessage } from '../components/errors'
-import { TofuFace } from '../home/Tofu'
-import { CHAT_KEY, resetMenuChat } from '../menus/menuChat'
+import { TopBar } from '../components/Layout'
+import { backToChat } from '../chat/backLink'
+import { TofuBubble, UserBubble } from '../chat/Bubbles'
+import { RecommendAnswer } from '../chat/RecommendAnswer'
+import { CHAT_BACK_KEY, CHAT_KEY, menuStartFrom, resetMenuChat } from '../menus/menuChat'
 import { SearchLinks } from '../menus/SearchLinks'
 
 const EXAMPLES = ['집들이 음식', '크리스마스 요리', '초보도 간단한 요리', '맥주 안주']
+
+/** 냉장고 재료로 추천 받기 (설계 2.6). 네이버 검색을 쓰지 않아 메뉴 찾기가 닫힌 날에도 쓴다 */
+const FROM_FRIDGE = '냉장고 재료로 추천'
 
 type Message =
   | { id: number; role: 'user'; text: string }
   | { id: number; role: 'tofu'; status: 'pending' }
   | { id: number; role: 'tofu'; status: 'done'; result: MenuSearchResult }
+  | { id: number; role: 'tofu'; status: 'recommend'; result: RecommendationResult }
   | { id: number; role: 'tofu'; status: 'error'; text: string }
 
 /**
  * 질문으로 메뉴 찾기 (설계 2.8): 채팅처럼 묻고 두부가 메뉴를 답한다.
- * 메뉴를 누르면 우리 레시피로 가고, 없으면 정리 화면으로 가서 AI가 정리하는 동안 기다린다
+ * 메뉴를 누르면 우리 레시피로 가고, 없으면 정리 화면으로 가서 AI가 정리하는 동안 기다린다.
+ * "냉장고 재료로 추천"은 유통기한이 가까운 재료를 먼저 쓰는 레시피를 고른다 (설계 2.6)
  */
 export default function MenuChatPage() {
   const queryClient = useQueryClient()
-  const messages = useQuery({ queryKey: CHAT_KEY, queryFn: () => [] as Message[], staleTime: Infinity, gcTime: Infinity }).data ?? []
+  // initialData라 처음 열 때 queryFn이 돌지 않는다: 들어오자마자 넣은 말을 빈 목록으로 덮지 않게
+  const messages = useQuery({ queryKey: CHAT_KEY, queryFn: () => [] as Message[], initialData: [] as Message[], staleTime: Infinity, gcTime: Infinity }).data
+  const location = useLocation()
+  const navigate = useNavigate()
+  const startQuestion = menuStartFrom(location.state)
   const [text, setText] = useState('')
   const bottom = useRef<HTMLDivElement>(null)
   const pending = messages.some((m) => m.role === 'tofu' && m.status === 'pending')
@@ -37,10 +49,25 @@ export default function MenuChatPage() {
 
   const update = (fn: (prev: Message[]) => Message[]) => queryClient.setQueryData<Message[]>(CHAT_KEY, (prev) => fn(prev ?? []))
 
-  const ask = (question: string) => {
+  const fromFridge = () => {
+    if (pending) return
+    const id = Date.now()
+    update((prev) => [...prev, { id, role: 'user', text: '냉장고 재료로 뭐 만들 수 있어?' }, { id: id + 1, role: 'tofu', status: 'pending' }])
+    const answer = (message: Message) => update((prev) => prev.map((m) => (m.id === id + 1 ? message : m)))
+    api<RecommendationResult>('GET', '/api/recommendations')
+      .then((result) => {
+        void queryClient.invalidateQueries({ queryKey: keys.todayRecommendations })
+        answer({ id: id + 1, role: 'tofu', status: 'recommend', result })
+      })
+      .catch((error: unknown) => answer({ id: id + 1, role: 'tofu', status: 'error', text: errorMessage(error) }))
+  }
+
+  /** 물었으면 true. 입력칸은 부른 쪽에서 비운다 (들어오자마자 묻는 경우 effect 안에서 상태를 바꾸지 않게) */
+  const ask = (question: string): boolean => {
     const q = question.trim()
-    if (q.length < 2 || busy) return
-    setText('')
+    // 들어오자마자 묻는 경우 StrictMode에서 두 번 불려도 한 번만: 캐시로 확인한다
+    const waiting = queryClient.getQueryData<Message[]>(CHAT_KEY)?.some((m) => m.role === 'tofu' && m.status === 'pending')
+    if (q.length < 2 || busy || waiting) return false
     const id = Date.now()
     update((prev) => [...prev, { id, role: 'user', text: q }, { id: id + 1, role: 'tofu', status: 'pending' }])
     const answer = (message: Message) => update((prev) => prev.map((m) => (m.id === id + 1 ? message : m)))
@@ -51,29 +78,45 @@ export default function MenuChatPage() {
         // 한도에 막혔으면 화면을 닫힌 상태로 바꾼다
         if (error instanceof ApiError && error.code === 'MENU_SEARCH_DAILY_LIMIT') void queryClient.invalidateQueries({ queryKey: menuStatusKey })
       })
+    return true
   }
+  // 냉장고 대화의 "메뉴 추천에서 찾아보기"로 들어오면 그 말로 바로 찾고, 닫으면 그 대화로 돌아간다 (한 번만: 상태를 지운다)
+  const fromFridgeChat = useQuery({ queryKey: CHAT_BACK_KEY, queryFn: () => false, initialData: false, staleTime: Infinity, gcTime: Infinity }).data
+  useEffect(() => {
+    if (!startQuestion) return
+    navigate('.', { replace: true, state: null })
+    queryClient.setQueryData(CHAT_BACK_KEY, true)
+    ask(startQuestion)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startQuestion])
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    ask(text)
+    if (ask(text)) setText('')
   }
 
   return (
     <div className="mx-auto flex h-dvh max-w-lg flex-col bg-[#f3f3f1]">
-      <header className="shrink-0 px-4 pt-[max(12px,env(safe-area-inset-top))]">
-        <div className="flex items-center gap-2 py-3">
-          <Link to="/" onClick={() => resetMenuChat(queryClient)} aria-label="냉장고로 돌아가기" className="flex size-10 items-center justify-center rounded-xl bg-white ring-1 ring-[#dcdcd8]">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M15 18l-6-6 6-6" />
-            </svg>
-          </Link>
-          <h1 className="text-lg font-bold">메뉴 추천 받기</h1>
-        </div>
+      <header className="shrink-0 px-4 pt-[max(4px,env(safe-area-inset-top))]">
+        <TopBar
+          title="메뉴 추천 받기"
+          back={fromFridgeChat ? { to: '/chat', label: '대화로 돌아가기' } : undefined}
+          onBack={() => resetMenuChat(queryClient)}
+        />
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-3" aria-label="예시 질문">
+          <button
+            type="button"
+            onClick={fromFridge}
+            disabled={pending}
+            className="shrink-0 rounded-full bg-[#111111] px-3.5 py-2 text-sm font-semibold text-white disabled:opacity-40"
+          >
+            {FROM_FRIDGE}
+          </button>
           {EXAMPLES.map((example) => (
             <button
               key={example}
               type="button"
-              onClick={() => ask(example)}
+              onClick={() => ask(example) && setText('')}
               disabled={busy}
               className="shrink-0 rounded-full bg-white px-3.5 py-2 text-sm font-semibold ring-1 ring-[#dcdcd8] disabled:opacity-40"
             >
@@ -133,28 +176,8 @@ export default function MenuChatPage() {
   )
 }
 
-function UserBubble({ text }: { text: string }) {
-  return (
-    <div className="flex justify-end">
-      <p className="max-w-[80%] rounded-2xl rounded-br-md bg-[#111111] px-4 py-2.5 text-white">{text}</p>
-    </div>
-  )
-}
-
-function TofuBubble({ children, label }: { children: ReactNode; label?: string }) {
-  return (
-    <div className="flex items-start gap-2">
-      <span className="shrink-0" aria-hidden="true">
-        <TofuFace size={32} />
-      </span>
-      <div className="min-w-0 max-w-[85%] space-y-3 rounded-2xl rounded-tl-md bg-white px-4 py-3 ring-1 ring-[#eeeeeb]" aria-label={label}>
-        {children}
-      </div>
-    </div>
-  )
-}
-
 function TofuAnswer({ message }: { message: Exclude<Message, { role: 'user' }> }) {
+  if (message.status === 'recommend') return <RecommendAnswer result={message.result} />
   if (message.status === 'pending') {
     return (
       <TofuBubble>
@@ -197,7 +220,7 @@ function MenuRow({ menu }: { menu: MenuCandidate }) {
   const to = menu.recipeId !== null ? `/recipes/${menu.recipeId}` : `/menus/${encodeURIComponent(menu.name)}/recipe`
   return (
     <li>
-      <Link to={to} className="flex w-full items-center gap-3 rounded-xl bg-[#f4f4f2] p-3 text-left">
+      <Link to={to} state={backToChat('/menus')} className="flex w-full items-center gap-3 rounded-xl bg-[#f4f4f2] p-3 text-left">
         <span className="min-w-0 flex-1 truncate font-semibold">{menu.name}</span>
         <span className="shrink-0 text-xs font-semibold text-[#8a8a85]">{menu.recipeId !== null ? '레시피 보기 ›' : 'AI가 정리해요 ›'}</span>
       </Link>
