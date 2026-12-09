@@ -26,6 +26,7 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 대화형 질의 (설계 2.5, 6.2). 모델이 도구를 고르면 서버가 실행해 결과를 돌려주고, 글로 답할 때까지 되풀이한다.
@@ -57,6 +58,8 @@ public class ChatService {
 
 	private final Clock clock;
 
+	private final JsonMapper jsonMapper;
+
 	public ChatViews.Answer answer(Long userId, String conversationId, String question) {
 		Long householdId = householdService.requireHouseholdId(userId);
 		gateway.acquireDailyQuota(AiFeature.CHAT, userId);
@@ -71,7 +74,9 @@ public class ChatService {
 		Prompt prompt = new Prompt(messages, options);
 		try {
 			for (int call = 0; call < MAX_MODEL_CALLS; call++) {
-				ChatResponse response = gateway.call(new AiRequest(AiFeature.CHAT, householdId, userId, model, prompt));
+				ChatResponse response = TextToolCalls.recover(
+						gateway.call(new AiRequest(AiFeature.CHAT, householdId, userId, model, prompt)), tools.names(),
+						jsonMapper);
 				if (!response.hasToolCalls()) {
 					String text = response.getResult() == null ? null : response.getResult().getOutput().getText();
 					if (text == null || text.isBlank()) {
@@ -98,14 +103,15 @@ public class ChatService {
 		String weekday = today.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN);
 		return """
 				너는 '냉큼 먹자' 앱에서 우리 집 냉장고를 같이 보는 두부야. 오늘은 %s(%s)이야.
+				너는 우리 집 냉장고와 영수증을 도구로 직접 볼 수 있어. 사용자에게 재고를 알려 달라고 하거나 버튼을 눌러 확인하라고 하지 말고, 먼저 도구를 불러 확인해.
 				냉장고 재고·유통기한·식비 질문에는 꼭 도구로 확인한 사실로만 답해. 수량·날짜·금액을 지어내지 마.
-				- 재료가 있는지, 얼마나 남았는지: searchInventory
-				- 먼저 먹을 것, 버려야 할 것: listExpiringItems (daysLeft가 음수면 유통기한이 지났어)
+				- 재료가 있는지, 얼마나 남았는지, 냉장고에 뭐가 있는지: searchInventory (전부 볼 때는 name을 빈 문자열로)
+				- 임박한 재료, 곧 상하는 것, 먼저 먹을 것, 버려야 할 것: listExpiringItems (daysLeft가 음수면 유통기한이 지났어)
 				- 식비: getSpendingSummary. "이번 달"은 이달 1일부터 오늘까지, "이번 주"는 이번 월요일부터 오늘까지
 				- 사용자가 무엇을 먹었다·썼다고 하면 suggestConsume. 재고는 바로 바뀌지 않고, 아래 버튼을 눌러야 반영된다고 말해
-				- 메뉴·레시피를 골라 달라고 하면 화면 위의 "냉장고 재료로 추천"을 눌러 보라고 안내해
+				- 메뉴·레시피를 골라 달라고 하면, 임박한 재료가 궁금한 경우 listExpiringItems로 먼저 알려 주고, 요리는 화면 위의 "냉장고 재료로 추천"을 누르면 골라 준다고 안내해
 				- 냉장고·식비와 상관없는 질문에는 할 수 있는 일을 짧게 알려 줘
-				답은 세 문장 안팎의 친근한 존댓말(~해요)로. 표·제목·굵은 글씨 없이 쓰고, 금액은 "12,300원"처럼 써.""".formatted(today, weekday);
+				답은 세 문장 안팎의 친근한 존댓말(~해요)로. 표·제목·굵은 글씨·JSON 없이 쓰고, 금액은 "12,300원"처럼 써.""".formatted(today, weekday);
 	}
 
 }

@@ -7,6 +7,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import com.fridgebot.inventory.ItemCategory;
 import com.fridgebot.inventory.QuantityUnit;
@@ -38,6 +40,13 @@ class ChatTools {
 	private final ChatQueries queries;
 
 	private volatile ToolCallback[] callbacks;
+
+	/** 도구 이름들 (글로 쓴 도구 호출을 알아볼 때) */
+	Set<String> names() {
+		return callbacks().stream()
+			.map(c -> c.getToolDefinition().name())
+			.collect(Collectors.toUnmodifiableSet());
+	}
 
 	/** 이 클래스의 @Tool 메서드들 */
 	List<ToolCallback> callbacks() {
