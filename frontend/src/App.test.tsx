@@ -624,6 +624,9 @@ describe('재료 담기', () => {
     expect(within(section).getByRole('button', { name: '두부 담기' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(section).getByText('냉장 · 2개')).toBeInTheDocument()
     expect(within(section).queryByText('종량제봉투')).not.toBeInTheDocument()
+    // 영수증에서 넘어오면 읽은 재료만 보여 준다 (자주 담는 재료의 두부가 또 '담음'으로 보이지 않게)
+    expect(screen.queryByText('자주 담는 재료')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: '두부 담기' })).toHaveLength(1)
 
     // 두부는 빼고, 우유는 시트에서 양을 고친다
     await user.click(within(section).getByRole('button', { name: '두부 담기' }))

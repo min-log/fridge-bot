@@ -157,46 +157,51 @@ export default function AddItemsPage() {
               ))}
             </Section>
           )}
-          <button
-            type="button"
-            onClick={() => setPhotoOpen(true)}
-            className="mt-3 flex w-full items-center gap-3.5 rounded-xl border-2 border-dashed border-[#d9cfb4] bg-[#fffaf0] px-4 py-3 text-left"
-          >
-            <MiniReceipt />
-            <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-bold">사진으로 한 번에 담기</span>
-              <span className="mt-0.5 block text-[12.5px] text-[#8a7b55]">영수증을 찍으면 두부가 읽어 줘요</span>
-            </span>
-            <span className="shrink-0 rounded-full bg-[#111111] px-3 py-1.5 text-xs font-bold text-white">찍기</span>
-          </button>
+          {/* 영수증에서 넘어왔으면 읽은 재료만 보여 준다. 같은 재료가 자주 담는 재료에도 나와 두 번 담긴 것처럼 보이지 않게 */}
+          {!fromReceipt && (
+            <>
+              <button
+                type="button"
+                onClick={() => setPhotoOpen(true)}
+                className="mt-3 flex w-full items-center gap-3.5 rounded-xl border-2 border-dashed border-[#d9cfb4] bg-[#fffaf0] px-4 py-3 text-left"
+              >
+                <MiniReceipt />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-bold">사진으로 한 번에 담기</span>
+                  <span className="mt-0.5 block text-[12.5px] text-[#8a7b55]">영수증을 찍으면 두부가 읽어 줘요</span>
+                </span>
+                <span className="shrink-0 rounded-full bg-[#111111] px-3 py-1.5 text-xs font-bold text-white">찍기</span>
+              </button>
 
-          {recent.length > 0 && (
-            <Section title="최근 담은 재료">
-              {recent.map((preset) => (
-                <PresetRow
-                  key={preset.name}
-                  preset={preset}
-                  detail={pickedDetail(pickedOf(preset.name)) ?? `${locationLabels[preset.location]} · ${categoryLabels[preset.category]}`}
-                  picked={isPicked(preset)}
-                  onToggle={toggle}
-                  onOpen={openDetail}
-                />
-              ))}
-            </Section>
+              {recent.length > 0 && (
+                <Section title="최근 담은 재료">
+                  {recent.map((preset) => (
+                    <PresetRow
+                      key={preset.name}
+                      preset={preset}
+                      detail={pickedDetail(pickedOf(preset.name)) ?? `${locationLabels[preset.location]} · ${categoryLabels[preset.category]}`}
+                      picked={isPicked(preset)}
+                      onToggle={toggle}
+                      onOpen={openDetail}
+                    />
+                  ))}
+                </Section>
+              )}
+
+              <Section title="자주 담는 재료">
+                {frequent.map((preset) => (
+                  <PresetRow
+                    key={preset.name}
+                    preset={preset}
+                    detail={pickedDetail(pickedOf(preset.name)) ?? categoryLabels[preset.category]}
+                    picked={isPicked(preset)}
+                    onToggle={toggle}
+                    onOpen={openDetail}
+                  />
+                ))}
+              </Section>
+            </>
           )}
-
-          <Section title="자주 담는 재료">
-            {frequent.map((preset) => (
-              <PresetRow
-                key={preset.name}
-                preset={preset}
-                detail={pickedDetail(pickedOf(preset.name)) ?? categoryLabels[preset.category]}
-                picked={isPicked(preset)}
-                onToggle={toggle}
-                onOpen={openDetail}
-              />
-            ))}
-          </Section>
         </>
       )}
 
