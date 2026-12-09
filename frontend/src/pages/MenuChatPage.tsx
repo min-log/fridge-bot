@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Link } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { menuStatusKey, useMenuStatus } from '../api/queries'
-import type { MenuCandidate, MenuSearchResult } from '../api/types'
+import type { MenuCandidate, MenuSearchResult, RecommendationResult } from '../api/types'
 import { errorMessage } from '../components/errors'
 import { TofuFace } from '../home/Tofu'
 import { CHAT_KEY, resetMenuChat } from '../menus/menuChat'
@@ -11,15 +11,20 @@ import { SearchLinks } from '../menus/SearchLinks'
 
 const EXAMPLES = ['집들이 음식', '크리스마스 요리', '초보도 간단한 요리', '맥주 안주']
 
+/** 냉장고 재료로 추천 받기 (설계 2.6). 네이버 검색을 쓰지 않아 메뉴 찾기가 닫힌 날에도 쓴다 */
+const FROM_FRIDGE = '냉장고 재료로 추천'
+
 type Message =
   | { id: number; role: 'user'; text: string }
   | { id: number; role: 'tofu'; status: 'pending' }
   | { id: number; role: 'tofu'; status: 'done'; result: MenuSearchResult }
+  | { id: number; role: 'tofu'; status: 'recommend'; result: RecommendationResult }
   | { id: number; role: 'tofu'; status: 'error'; text: string }
 
 /**
  * 질문으로 메뉴 찾기 (설계 2.8): 채팅처럼 묻고 두부가 메뉴를 답한다.
- * 메뉴를 누르면 우리 레시피로 가고, 없으면 정리 화면으로 가서 AI가 정리하는 동안 기다린다
+ * 메뉴를 누르면 우리 레시피로 가고, 없으면 정리 화면으로 가서 AI가 정리하는 동안 기다린다.
+ * "냉장고 재료로 추천"은 유통기한이 가까운 재료를 먼저 쓰는 레시피를 고른다 (설계 2.6)
  */
 export default function MenuChatPage() {
   const queryClient = useQueryClient()
@@ -36,6 +41,16 @@ export default function MenuChatPage() {
   }, [messages.length, pending])
 
   const update = (fn: (prev: Message[]) => Message[]) => queryClient.setQueryData<Message[]>(CHAT_KEY, (prev) => fn(prev ?? []))
+
+  const fromFridge = () => {
+    if (pending) return
+    const id = Date.now()
+    update((prev) => [...prev, { id, role: 'user', text: '냉장고 재료로 뭐 만들 수 있어?' }, { id: id + 1, role: 'tofu', status: 'pending' }])
+    const answer = (message: Message) => update((prev) => prev.map((m) => (m.id === id + 1 ? message : m)))
+    api<RecommendationResult>('GET', '/api/recommendations')
+      .then((result) => answer({ id: id + 1, role: 'tofu', status: 'recommend', result }))
+      .catch((error: unknown) => answer({ id: id + 1, role: 'tofu', status: 'error', text: errorMessage(error) }))
+  }
 
   const ask = (question: string) => {
     const q = question.trim()
@@ -69,6 +84,14 @@ export default function MenuChatPage() {
           <h1 className="text-lg font-bold">메뉴 추천 받기</h1>
         </div>
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-3" aria-label="예시 질문">
+          <button
+            type="button"
+            onClick={fromFridge}
+            disabled={pending}
+            className="shrink-0 rounded-full bg-[#111111] px-3.5 py-2 text-sm font-semibold text-white disabled:opacity-40"
+          >
+            {FROM_FRIDGE}
+          </button>
           {EXAMPLES.map((example) => (
             <button
               key={example}
@@ -155,6 +178,7 @@ function TofuBubble({ children, label }: { children: ReactNode; label?: string }
 }
 
 function TofuAnswer({ message }: { message: Exclude<Message, { role: 'user' }> }) {
+  if (message.status === 'recommend') return <RecommendAnswer result={message.result} />
   if (message.status === 'pending') {
     return (
       <TofuBubble>
@@ -186,6 +210,48 @@ function TofuAnswer({ message }: { message: Exclude<Message, { role: 'user' }> }
       <ul aria-label="찾은 메뉴" className="space-y-2">
         {menus.map((menu) => (
           <MenuRow key={menu.name} menu={menu} />
+        ))}
+      </ul>
+    </TofuBubble>
+  )
+}
+
+/** 냉장고 재료로 고른 레시피: 이유와 가진 재료 수. 누르면 레시피 화면 */
+function RecommendAnswer({ result }: { result: RecommendationResult }) {
+  if (result.source === 'EMPTY_FRIDGE') {
+    return (
+      <TofuBubble>
+        <p>냉장고가 비어 있어요. 재료를 담으면 그걸로 만들 수 있는 요리를 골라 드릴게요.</p>
+        <Link to="/items/add" className="inline-block text-sm font-semibold text-[#2b5fd9] underline">
+          재료 담으러 가기
+        </Link>
+      </TofuBubble>
+    )
+  }
+  if (result.items.length === 0) {
+    return (
+      <TofuBubble>
+        <p>냉장고 재료로 만들 수 있는 레시피를 찾지 못했어요. 위의 예시나 질문으로 찾아보세요.</p>
+      </TofuBubble>
+    )
+  }
+  const soon = result.expiring.slice(0, 2).join(', ')
+  return (
+    <TofuBubble>
+      <p>{result.expiring.length > 0 ? `${soon}${result.expiring.length > 2 ? ' 등' : ''}의 유통기한이 가까워요. 이 요리는 어때요?` : '냉장고 재료로 이런 요리를 만들 수 있어요.'}</p>
+      <ul aria-label="추천 레시피" className="space-y-2">
+        {result.items.map((item) => (
+          <li key={item.recipeId}>
+            <Link to={`/recipes/${item.recipeId}`} className="block rounded-xl bg-[#f4f4f2] p-3">
+              <span className="flex items-center gap-3">
+                <span className="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
+                <span className="shrink-0 text-xs font-semibold text-[#8a8a85]">
+                  {item.ingredientCount}개 중 {item.ownedCount}개 있어요 ›
+                </span>
+              </span>
+              <span className="mt-1 block text-sm leading-snug text-[#4a4a46]">{item.reason}</span>
+            </Link>
+          </li>
         ))}
       </ul>
     </TofuBubble>

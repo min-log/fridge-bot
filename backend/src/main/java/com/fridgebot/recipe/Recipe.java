@@ -68,7 +68,7 @@ public class Recipe {
 
 	private Long createdBy;
 
-	/** 레시피 내용이 바뀌면 다시 임베딩한다 (11주차 추천) */
+	/** 레시피 내용이 바뀌면 다시 임베딩한다 (PENDING → DONE / FAILED, 설계 2.6). 상태는 RecipeEmbeddingStore가 바꾼다 */
 	@Column(nullable = false)
 	private String embeddingStatus = "PENDING";
 

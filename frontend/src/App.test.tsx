@@ -1258,4 +1258,52 @@ describe('레시피', () => {
     expect(await screen.findByText(/어떤 메뉴를 찾을까요\? 상황을 말해 주면/)).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /감바스/ })).not.toBeInTheDocument()
   })
+
+  it('냉장고 재료로 추천을 누르면 임박 재료를 쓰는 레시피를 이유와 함께 보여 주고, 메뉴 찾기가 닫힌 날에도 쓸 수 있다', async () => {
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([])),
+      http.get('/api/menus/status', () => HttpResponse.json({ available: false, reason: 'DAILY_LIMIT' })),
+      http.get('/api/recommendations', () =>
+        HttpResponse.json({
+          items: [
+            { recipeId: 12, title: '두부조림', reason: '두부를 오늘 먼저 써요', ingredientCount: 4, ownedCount: 3, expiring: ['두부'] },
+            { recipeId: 13, title: '된장찌개', reason: '애호박도 같이 써요', ingredientCount: 6, ownedCount: 4, expiring: [] },
+          ],
+          expiring: ['두부'],
+          source: 'AI',
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderApp('/menus')
+
+    const chip = await screen.findByRole('button', { name: '냉장고 재료로 추천' })
+    await waitFor(() => expect(screen.getByRole('button', { name: '집들이 음식' })).toBeDisabled())
+    expect(chip).toBeEnabled()
+    await user.click(chip)
+
+    expect(await screen.findByText('두부의 유통기한이 가까워요. 이 요리는 어때요?')).toBeInTheDocument()
+    const list = screen.getByRole('list', { name: '추천 레시피' })
+    const first = within(list).getByRole('link', { name: /두부조림/ })
+    expect(first).toHaveAttribute('href', '/recipes/12')
+    expect(first).toHaveTextContent('4개 중 3개 있어요')
+    expect(first).toHaveTextContent('두부를 오늘 먼저 써요')
+    expect(within(screen.getByRole('main', { name: '대화' })).getByText('냉장고 재료로 뭐 만들 수 있어?')).toBeInTheDocument()
+  })
+
+  it('냉장고가 비었으면 재료를 담으라고 안내한다', async () => {
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/menus/status', () => HttpResponse.json({ available: true, reason: null })),
+      http.get('/api/recommendations', () => HttpResponse.json({ items: [], expiring: [], source: 'EMPTY_FRIDGE' })),
+    )
+    const user = userEvent.setup()
+    renderApp('/menus')
+
+    await user.click(await screen.findByRole('button', { name: '냉장고 재료로 추천' }))
+    expect(await screen.findByRole('link', { name: '재료 담으러 가기' })).toHaveAttribute('href', '/items/add')
+  })
 })

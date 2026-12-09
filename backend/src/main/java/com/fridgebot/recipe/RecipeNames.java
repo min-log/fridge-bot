@@ -1,6 +1,7 @@
 package com.fridgebot.recipe;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -41,6 +42,22 @@ public final class RecipeNames {
 			return true;
 		}
 		return owned.stream().anyMatch(item -> item.length() >= 2 && name.endsWith(item));
+	}
+
+	/** 물·얼음처럼 재고와 상관없이 늘 있는 재료인가 */
+	public static boolean isAlwaysAvailable(String ingredientName) {
+		return ingredientName != null && ALWAYS_AVAILABLE.contains(canonical(ingredientName));
+	}
+
+	/** 비교용 이름들과 그 다른 이름들 (DB의 재료 이름과 그대로 맞춰 볼 때: "계란" → "계란", "달걀") */
+	public static Set<String> withSynonyms(Collection<String> canonicalNames) {
+		Set<String> names = new HashSet<>(canonicalNames);
+		SYNONYMS.forEach((other, main) -> {
+			if (canonicalNames.contains(main)) {
+				names.add(other);
+			}
+		});
+		return names;
 	}
 
 	/** 비교에 쓰는 이름: 띄어쓰기를 빼고 같은 말(달걀=계란)을 하나로 (장보기 목록의 겹침 판단에도 쓴다) */

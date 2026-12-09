@@ -38,6 +38,7 @@ cd frontend && npm ci && npm test # 화면 테스트 (Vitest, MSW)
      2. `.env`에 `AI_CHAT_PROVIDER=ollama`, `AI_RECEIPT_MODEL=qwen2.5vl:7b`를 넣는다. `ANTHROPIC_API_KEY`는 필요 없다
      3. 영수증 한 장에 수십 초~1분 넘게 걸릴 수 있다. 결과가 부족하면 두 줄을 Claude 설정으로 되돌리고 백엔드를 다시 켠다
    - `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET`은 질문으로 메뉴 찾기에만 필요하다. 없어도 앱은 뜬다
+   - 냉장고 재료로 메뉴 추천은 임베딩 없이도 된다(재료 이름으로 찾음). 벡터 검색까지 쓰려면 `ollama pull bge-m3`(약 1.2GB) 후 `.env`에 `AI_EMBEDDING_PROVIDER=ollama`를 넣는다. 레시피는 켠 뒤 1분 안에 묶음으로 임베딩된다 ([ADR 0027](docs/adr/0027-레시피-임베딩은-로컬-bge-m3로-후보는-벡터와-재료-이름으로-찾는다.md))
    - `FOODSAFETY_API_KEY`는 레시피 적재 명령에만 필요하다. [식품안전나라](https://www.foodsafetykorea.go.kr) Open API에서 키를 받은 뒤 "조리식품의 레시피 DB(COOKRCP01)"를 따로 활용신청해야 한다 (안 하면 INFO-110)
      - 로컬은 앱을 끄면 DB가 사라지므로 적재하고 그대로 띄워 둔다: `./gradlew bootTestRun --args='--import-recipes --keep-running'`
 2. 구글·카카오 개발자 콘솔에 로그인 콜백 주소를 등록한다: `http://localhost:5173/login/oauth2/code/google`, `http://localhost:5173/login/oauth2/code/kakao`

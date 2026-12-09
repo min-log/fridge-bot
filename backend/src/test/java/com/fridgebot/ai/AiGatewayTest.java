@@ -3,6 +3,7 @@ package com.fridgebot.ai;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -29,6 +30,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.ai.retry.TransientAiException;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 class AiGatewayTest {
@@ -41,15 +45,47 @@ class AiGatewayTest {
 
 	AiGateway gateway;
 
+	EmbeddingModel embeddingModel = mock(EmbeddingModel.class);
+
 	AiRequest request = new AiRequest(AiFeature.RECEIPT, 1L, 2L, "claude-opus-5-5", new Prompt("hi"));
 
 	@BeforeEach
 	void setUp() {
-		AiProperties properties = new AiProperties(AiProvider.ANTHROPIC, "claude-opus-5-5", "claude-opus-5-5", new BigDecimal("5"),
+		AiProperties properties = new AiProperties(AiProvider.ANTHROPIC, "claude-opus-5-5", "claude-opus-5-5", "bge-m3", new BigDecimal("5"),
 				List.of(Duration.ZERO, Duration.ZERO));
-		gateway = new AiGateway(chatModel, logs, mock(StringRedisTemplate.class), properties,
+		StaticListableBeanFactory beans = new StaticListableBeanFactory();
+		beans.addBean("embeddingModel", embeddingModel);
+		gateway = new AiGateway(chatModel, beans.getBeanProvider(EmbeddingModel.class), logs,
+				mock(StringRedisTemplate.class), properties,
 				Clock.fixed(NOW, ZoneOffset.UTC));
 		when(logs.sumCostSince(any())).thenReturn(BigDecimal.ZERO);
+	}
+
+	@Test
+	void embedsInOneCallRetriesServerErrorsAndRecordsAFreeCall() {
+		when(embeddingModel.embed(anyList())).thenThrow(new TransientAiException("503"))
+			.thenReturn(List.of(new float[] { 1f }, new float[] { 2f }));
+
+		List<float[]> vectors = gateway.embed(AiFeature.EMBED, null, null, List.of("가", "나"));
+
+		assertThat(vectors).hasSize(2);
+		ArgumentCaptor<AiUsageLog> saved = ArgumentCaptor.forClass(AiUsageLog.class);
+		verify(logs).save(saved.capture());
+		assertThat(saved.getValue().getModel()).isEqualTo("bge-m3");
+		assertThat(saved.getValue().getCostUsd()).isEqualByComparingTo("0");
+		assertThat(saved.getValue().isSuccess()).isTrue();
+	}
+
+	@Test
+	void embeddingIsOffWithoutAnEmbeddingModel() {
+		AiGateway off = new AiGateway(chatModel, new StaticListableBeanFactory().getBeanProvider(EmbeddingModel.class),
+				logs, mock(StringRedisTemplate.class), new AiProperties(AiProvider.OLLAMA, "m", "m", "bge-m3",
+						BigDecimal.ONE, List.of()),
+				Clock.systemUTC());
+
+		assertThat(off.embeddingEnabled()).isFalse();
+		assertThatThrownBy(() -> off.embed(AiFeature.EMBED, null, null, List.of("가")))
+			.isInstanceOfSatisfying(AiCallException.class, ex -> assertThat(ex.getCode()).isEqualTo("AI_EMBEDDING_OFF"));
 	}
 
 	@Test

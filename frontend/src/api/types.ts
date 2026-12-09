@@ -261,3 +261,24 @@ export interface MenuStatus {
   /** DAILY_LIMIT: 오늘 검색 한도를 다 씀, NOT_CONFIGURED: 검색 키 없음 */
   reason: 'DAILY_LIMIT' | 'NOT_CONFIGURED' | null
 }
+
+/** 냉장고 재료로 추천한 레시피 하나 */
+export interface Recommendation {
+  recipeId: number
+  title: string
+  /** 추천 이유 한 문장 */
+  reason: string
+  ingredientCount: number
+  ownedCount: number
+  /** 이 레시피가 쓰는 유통기한 임박 재료 */
+  expiring: string[]
+}
+
+/** GET /api/recommendations */
+export interface RecommendationResult {
+  items: Recommendation[]
+  /** 냉장고의 유통기한 임박 재료 */
+  expiring: string[]
+  /** AI: AI가 골라 이유를 씀, RULE: AI 없이 점수 순, EMPTY_FRIDGE: 냉장고가 빔 */
+  source: 'AI' | 'RULE' | 'EMPTY_FRIDGE'
+}

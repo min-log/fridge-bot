@@ -37,6 +37,8 @@ import org.springframework.ai.ollama.OllamaChatModel;
 import org.springframework.ai.ollama.api.OllamaApi;
 import org.springframework.core.retry.RetryPolicy;
 import org.springframework.core.retry.RetryTemplate;
+import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -179,9 +181,11 @@ class OllamaReceiptRecognizerTest {
 			.ollamaApi(OllamaApi.builder().baseUrl(baseUrl).build())
 			.retryTemplate(new RetryTemplate(RetryPolicy.builder().maxRetries(0).build()))
 			.build();
-		AiProperties properties = new AiProperties(AiProvider.OLLAMA, MODEL, MODEL, new BigDecimal("5"),
+		AiProperties properties = new AiProperties(AiProvider.OLLAMA, MODEL, MODEL, "bge-m3", new BigDecimal("5"),
 				List.of(Duration.ZERO, Duration.ZERO));
-		AiGateway gateway = new AiGateway(chatModel, logs, mock(StringRedisTemplate.class), properties,
+		AiGateway gateway = new AiGateway(chatModel,
+				new StaticListableBeanFactory().getBeanProvider(EmbeddingModel.class), logs,
+				mock(StringRedisTemplate.class), properties,
 				Clock.systemUTC());
 		return new ReceiptRecognizer(gateway, properties, jsonMapper);
 	}

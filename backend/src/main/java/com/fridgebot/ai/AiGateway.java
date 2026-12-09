@@ -17,8 +17,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.retry.NonTransientAiException;
 import org.springframework.ai.retry.TransientAiException;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -37,6 +39,9 @@ public class AiGateway {
 	private static final String DAILY_PREFIX = "ai:daily:";
 
 	private final ChatModel chatModel;
+
+	/** 임베딩을 끄면(AI_EMBEDDING_PROVIDER=none) 없다 */
+	private final ObjectProvider<EmbeddingModel> embeddingModel;
 
 	private final AiUsageLogRepository usageLogRepository;
 
@@ -96,6 +101,57 @@ public class AiGateway {
 		}
 		record(request, 0, 0, started, failure.getCode());
 		throw failure;
+	}
+
+	/** 임베딩을 켰는가 */
+	public boolean embeddingEnabled() {
+		return embeddingModel.getIfAvailable() != null;
+	}
+
+	/**
+	 * 글 여러 개를 한 번에 임베딩한다 (순서대로). 재시도·기록은 call과 같다.
+	 * 로컬 모델만 쓰므로 비용은 0으로 기록하고 월 비용 상한을 보지 않는다
+	 * @throws AiCallException 임베딩을 껐으면 AI_EMBEDDING_OFF
+	 */
+	public List<float[]> embed(AiFeature feature, Long householdId, Long userId, List<String> texts) {
+		EmbeddingModel model = embeddingModel.getIfAvailable();
+		if (model == null) {
+			throw new AiCallException("AI_EMBEDDING_OFF", "임베딩을 켜지 않음", null);
+		}
+		AiRequest request = new AiRequest(feature, householdId, userId, properties.embeddingModel(), null);
+		long started = System.nanoTime();
+		List<Duration> backoff = properties.retryBackoff();
+		AiCallException failure = null;
+		for (int attempt = 0; attempt <= backoff.size(); attempt++) {
+			if (attempt > 0) {
+				sleep(backoff.get(attempt - 1));
+			}
+			try {
+				List<float[]> vectors = model.embed(texts);
+				if (vectors.size() != texts.size()) {
+					failure = new AiCallException("AI_ERROR", "임베딩 개수가 다름", null);
+					break;
+				}
+				recordFree(request, started, null);
+				return vectors;
+			}
+			catch (RuntimeException ex) {
+				failure = classify(ex);
+				log.warn("임베딩 실패 feature={} attempt={} code={}: {}", feature, attempt + 1, failure.getCode(),
+						ex.toString());
+				if (!retryable(failure.getCode())) {
+					break;
+				}
+			}
+		}
+		recordFree(request, started, failure.getCode());
+		throw failure;
+	}
+
+	private void recordFree(AiRequest request, long started, String errorCode) {
+		long latencyMs = Duration.ofNanos(System.nanoTime() - started).toMillis();
+		usageLogRepository.save(new AiUsageLog(request, request.model(), 0, 0, latencyMs, BigDecimal.ZERO, errorCode,
+				clock.instant()));
 	}
 
 	private ChatResponse succeeded(AiRequest request, ChatResponse response, long started) {

@@ -14,6 +14,9 @@ RECEIPT_UPLOAD_DIR: build/test-uploads
 VAPID_PUBLIC_KEY: BCOPUszFrYmPchHm7_3kcQMbkvAp240usJZ7dhX0G3-K9jCnrBfAWH2JXZAv8drQjfWt0AzaY5BLtaUfWaYYwN4
 VAPID_PRIVATE_KEY: QiVphBZyCSxZ6_rMAqg80ykkzRGveT1NFvDcVeOHxfA # gitleaks:allow
 app:
+  recommend:
+    # 테스트는 임베딩 작업을 직접 부른다 (정기 작업이 다른 테스트의 레시피를 건드리지 않게)
+    embed-initial-delay: 3650d
   ai:
     # 테스트에서는 재시도 대기 없이
     retry-backoff: 0ms, 0ms
