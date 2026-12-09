@@ -4,7 +4,7 @@ import { api } from './client'
 import type {
   AddedFromRecipe, ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MenuResolved, MenuSearchResult, MenuStatus, MonthlySpending, NewItem,
   Receipt, ReceiptAccepted,
-  ReceiptConfirmed, RecipeDetail, RecipePage, ShoppingItem, ShoppingList, StorageLocation,
+  ReceiptConfirmed, RecipeDetail, RecipePage, ShoppingItem, ShoppingList, StorageLocation, StoredFromShopping,
 } from './types'
 
 export const keys = {
@@ -270,12 +270,22 @@ export function useAddShoppingItem() {
   })
 }
 
-/** 샀음 체크 / 취소. 체크하면 냉장고에 들어가고, 취소하면 빠진다 (ADR 0013) */
+/** 산 것으로 체크 / 취소. 냉장고에는 아직 넣지 않는다 (ADR 0026) */
 export function useToggleBought() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ item, bought }: { item: ShoppingItem; bought: boolean }) =>
       api<ShoppingItem>('POST', `/api/shopping-items/${item.id}/${bought ? 'check' : 'uncheck'}`, { version: item.version }),
+    onSettled: () => afterShoppingChange(qc),
+  })
+}
+
+/** 산 것을 냉장고에 넣고 장보기 목록에서 뺀다 */
+export function useStoreBought() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (items: ShoppingItem[]) =>
+      api<StoredFromShopping>('POST', '/api/shopping-items/store', { items: items.map(({ id, version }) => ({ id, version })) }),
     onSettled: () => Promise.all([afterShoppingChange(qc), qc.invalidateQueries({ queryKey: keys.allItems })]),
   })
 }

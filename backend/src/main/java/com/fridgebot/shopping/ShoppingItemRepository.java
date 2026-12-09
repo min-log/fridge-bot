@@ -13,8 +13,8 @@ public interface ShoppingItemRepository extends JpaRepository<ShoppingItem, Long
 	/** 살 것: 담은 순서대로 */
 	List<ShoppingItem> findByHouseholdIdAndStatusOrderByIdAsc(Long householdId, ShoppingStatus status);
 
-	/** 산 것: 최근에 산 것부터 30개 */
-	List<ShoppingItem> findTop30ByHouseholdIdAndStatusOrderByBoughtAtDesc(Long householdId, ShoppingStatus status);
+	/** 산 것(냉장고에 넣기 전): 체크한 순서대로 */
+	List<ShoppingItem> findByHouseholdIdAndStatusOrderByBoughtAtAscIdAsc(Long householdId, ShoppingStatus status);
 
 	Optional<ShoppingItem> findFirstByHouseholdIdAndNormalizedNameAndStatus(Long householdId, String normalizedName,
 			ShoppingStatus status);

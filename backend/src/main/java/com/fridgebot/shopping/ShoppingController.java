@@ -1,12 +1,15 @@
 package com.fridgebot.shopping;
 
+import java.util.List;
+
 import com.fridgebot.auth.CurrentUserId;
-import com.fridgebot.inventory.ItemCategory;
-import com.fridgebot.inventory.StorageLocation;
 import com.fridgebot.shopping.ShoppingService.AddedFromRecipe;
 import com.fridgebot.shopping.ShoppingService.ShoppingList;
+import com.fridgebot.shopping.ShoppingService.Stored;
+import com.fridgebot.shopping.ShoppingService.ToStore;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
@@ -46,10 +49,18 @@ public class ShoppingController {
 		return shoppingService.addFromRecipe(userId, recipeId);
 	}
 
+	/** 샀음 체크 (냉장고에는 아직 넣지 않는다) */
 	@PostMapping("/api/shopping-items/{id}/check")
 	public ShoppingItemView check(@CurrentUserId Long userId, @PathVariable Long id,
-			@Valid @RequestBody CheckRequest request) {
-		return shoppingService.check(userId, id, request.version(), request.category(), request.location());
+			@Valid @RequestBody VersionRequest request) {
+		return shoppingService.check(userId, id, request.version());
+	}
+
+	/** 산 것을 냉장고에 넣고 목록에서 지운다 */
+	@PostMapping("/api/shopping-items/store")
+	public Stored store(@CurrentUserId Long userId, @Valid @RequestBody StoreRequest request) {
+		return shoppingService.store(userId,
+				request.items().stream().map(i -> new ToStore(i.id(), i.version())).toList());
 	}
 
 	@PostMapping("/api/shopping-items/{id}/uncheck")
@@ -69,8 +80,10 @@ public class ShoppingController {
 			@Size(max = 50) String amountText) {
 	}
 
-	/** category·location을 비우면 서버가 정한다 */
-	public record CheckRequest(@NotNull Long version, ItemCategory category, StorageLocation location) {
+	public record StoreRequest(@NotEmpty @Size(max = 100) List<@Valid ItemVersion> items) {
+	}
+
+	public record ItemVersion(@NotNull Long id, @NotNull Long version) {
 	}
 
 	public record VersionRequest(@NotNull Long version) {

@@ -1144,8 +1144,9 @@ describe('레시피', () => {
     await waitFor(() => expect(saved.has(7)).toBe(false))
   })
 
-  it('레시피의 없는 재료를 장보기에 담고, 장보기에서 체크하면 냉장고에 넣는다', async () => {
-    type Row = { id: number; name: string; amountText: string | null; recipeId: number | null; recipeTitle: string | null; status: 'TODO' | 'BOUGHT'; inventoryItemId: number | null; version: number }
+  it('레시피의 없는 재료를 장보기에 담고, 산 것을 체크해 두었다가 냉장고에 넣으면 목록에서 빠진다', async () => {
+    let stored: unknown = null
+    type Row = { id: number; name: string; amountText: string | null; recipeId: number | null; recipeTitle: string | null; status: 'TODO' | 'BOUGHT'; version: number }
     let rows: Row[] = []
     const checked: unknown[] = []
     const ingredient = (name: string, amountText: string, owned: boolean) => ({
@@ -1165,8 +1166,8 @@ describe('레시피', () => {
       ),
       http.post('/api/recipes/9/cook', () => {
         const added: Row[] = [
-          { id: 1, name: '계란', amountText: '2개', recipeId: 9, recipeTitle: '계란감자국', status: 'TODO', inventoryItemId: null, version: 0 },
-          { id: 2, name: '대파', amountText: '1/3대', recipeId: 9, recipeTitle: '계란감자국', status: 'TODO', inventoryItemId: null, version: 0 },
+          { id: 1, name: '계란', amountText: '2개', recipeId: 9, recipeTitle: '계란감자국', status: 'TODO', version: 0 },
+          { id: 2, name: '대파', amountText: '1/3대', recipeId: 9, recipeTitle: '계란감자국', status: 'TODO', version: 0 },
         ]
         rows = added
         return HttpResponse.json({ added, alreadyInList: 0 })
@@ -1174,9 +1175,14 @@ describe('레시피', () => {
       http.get('/api/shopping-items', () =>
         HttpResponse.json({ toBuy: rows.filter((r) => r.status === 'TODO'), bought: rows.filter((r) => r.status === 'BOUGHT') }),
       ),
+      http.post('/api/shopping-items/store', async ({ request }) => {
+        stored = await request.json()
+        rows = rows.filter((r) => r.status !== 'BOUGHT')
+        return HttpResponse.json({ items: [item({ id: 50, name: '계란', category: 'EGG', quantity: 2 })], added: { 50: 2 } })
+      }),
       http.post('/api/shopping-items/:id/check', async ({ params, request }) => {
         checked.push(await request.json())
-        rows = rows.map((r) => (r.id === Number(params.id) ? { ...r, status: 'BOUGHT', inventoryItemId: 50, version: 1 } : r))
+        rows = rows.map((r) => (r.id === Number(params.id) ? { ...r, status: 'BOUGHT', version: 1 } : r))
         return HttpResponse.json(rows.find((r) => r.id === Number(params.id)))
       }),
     )
@@ -1196,8 +1202,14 @@ describe('레시피', () => {
 
     const bought = await within(page.container).findByRole('region', { name: '산 것' })
     expect(within(bought).getByRole('checkbox', { name: '계란 샀음' })).toHaveAttribute('aria-checked', 'true')
-    expect(within(bought).getByText('냉장고에 넣었어요')).toBeInTheDocument()
     expect(checked).toEqual([{ version: 0 }])
+    // 체크만으로는 냉장고에 넣지 않는다
+    expect(stored).toBeNull()
+
+    await user.click(within(bought).getByRole('button', { name: '산 것 1개 냉장고에 넣기' }))
+    expect(await screen.findByRole('heading', { name: '냉장고에 1개 쏙 넣었어요' })).toBeInTheDocument()
+    expect(stored).toEqual({ items: [{ id: 1, version: 1 }] })
+    expect(rows.map((r) => r.name)).toEqual(['대파'])
   })
 
   it('오늘 메뉴 찾기 한도를 다 쓰면 질문을 받지 않고 레시피 이름으로 찾게 한다', async () => {

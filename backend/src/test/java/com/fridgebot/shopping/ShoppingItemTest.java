@@ -27,16 +27,20 @@ class ShoppingItemTest {
 	}
 
 	@Test
-	void buyingLinksTheFridgeItemAndUndoingGivesItBack() {
+	void checkingOnlyMarksItBoughtAndOnlyBoughtItemsCanBeStored() {
 		ShoppingItem item = new ShoppingItem(1L, "우유", null, null, null, null, 1L);
-		item.bought(10L, Instant.EPOCH);
-		assertThat(item.getStatus()).isEqualTo(ShoppingStatus.BOUGHT);
-		assertThatThrownBy(() -> item.bought(11L, Instant.EPOCH)).isInstanceOf(ApiException.class);
+		assertThatThrownBy(item::requireBought).isInstanceOf(ApiException.class);
 
-		assertThat(item.unbought()).isEqualTo(10L);
+		item.check(Instant.EPOCH);
+		assertThat(item.getStatus()).isEqualTo(ShoppingStatus.BOUGHT);
+		assertThat(item.getBoughtAt()).isEqualTo(Instant.EPOCH);
+		item.requireBought();
+		assertThatThrownBy(() -> item.check(Instant.EPOCH)).isInstanceOf(ApiException.class);
+
+		item.uncheck();
 		assertThat(item.getStatus()).isEqualTo(ShoppingStatus.TODO);
-		assertThat(item.getInventoryItemId()).isNull();
-		assertThatThrownBy(item::unbought).isInstanceOf(ApiException.class);
+		assertThat(item.getBoughtAt()).isNull();
+		assertThatThrownBy(item::uncheck).isInstanceOf(ApiException.class);
 	}
 
 	@Test

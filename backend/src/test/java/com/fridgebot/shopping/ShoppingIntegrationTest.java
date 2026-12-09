@@ -21,7 +21,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-/** 장보기 목록 (설계 2.9, ADR 0013): 레시피에서 담기 → 체크하면 재고 등록 → 취소하면 재고 삭제 */
+/** 장보기 목록 (설계 2.9, ADR 0026): 레시피에서 담기 → 산 것 체크 → 냉장고에 넣기로 재고 등록·목록에서 빠짐 */
 class ShoppingIntegrationTest extends IntegrationTestSupport {
 
 	@Autowired
@@ -68,71 +68,82 @@ class ShoppingIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
-	void checkingAddsToTheFridgeAndUncheckingRemovesIt() {
+	void checkingOnlyMarksBoughtAndStoringPutsThemInTheFridgeAndOffTheList() {
 		Long recipeId = recipe();
 		send("POST", "/api/recipes/" + recipeId + "/cook", owner, null);
 		String list = body(send("GET", "/api/shopping-items", owner, null));
 		int eggId = JsonPath.<List<Integer>>read(list, "$.toBuy[?(@.name == '달걀')].id").getFirst();
-		int version = JsonPath.<List<Integer>>read(list, "$.toBuy[?(@.name == '달걀')].version").getFirst();
+		int onionId = JsonPath.<List<Integer>>read(list, "$.toBuy[?(@.name == '양파')].id").getFirst();
 
-		MvcTestResult checked = send("POST", "/api/shopping-items/" + eggId + "/check", owner,
-				"{\"version\":" + version + "}");
+		MvcTestResult checked = send("POST", "/api/shopping-items/" + eggId + "/check", owner, "{\"version\":0}");
+		send("POST", "/api/shopping-items/" + onionId + "/check", owner, "{\"version\":0}");
 
 		assertThat(checked).hasStatusOk();
 		assertThat(checked).bodyJson().extractingPath("$.status").isEqualTo("BOUGHT");
-		int itemId = JsonPath.read(body(checked), "$.inventoryItemId");
-		// 레시피 양(2개)으로, 재료 목록의 분류(달걀 → 계란류)로 냉장 보관
-		MvcTestResult item = send("GET", "/api/items/" + itemId, owner, null);
-		assertThat(item).bodyJson().extractingPath("$.name").isEqualTo("달걀");
-		assertThat(item).bodyJson().extractingPath("$.quantity").asNumber().satisfies(
-				q -> assertThat(new BigDecimal(q.toString())).isEqualByComparingTo("2"));
-		assertThat(item).bodyJson().extractingPath("$.category").isEqualTo("EGG");
-		assertThat(item).bodyJson().extractingPath("$.location").isEqualTo("FRIDGE");
-		assertThat(body(send("GET", "/api/shopping-items", owner, null))).contains("\"bought\":[{\"id\":" + eggId);
+		// 체크만으로는 냉장고에 들어가지 않는다
+		assertThat(body(send("GET", "/api/items", owner, null))).doesNotContain("달걀");
+		assertThat(send("GET", "/api/shopping-items", owner, null)).bodyJson()
+			.extractingPath("$.bought[*].name")
+			.asArray()
+			.containsExactly("달걀", "양파");
 
-		int checkedVersion = JsonPath.read(body(checked), "$.version");
-		MvcTestResult unchecked = send("POST", "/api/shopping-items/" + eggId + "/uncheck", owner,
-				"{\"version\":" + checkedVersion + "}");
+		MvcTestResult stored = send("POST", "/api/shopping-items/store", owner,
+				"{\"items\":[{\"id\":" + eggId + ",\"version\":1},{\"id\":" + onionId + ",\"version\":1}]}");
 
-		assertThat(unchecked).hasStatusOk();
+		assertThat(stored).hasStatusOk();
+		assertThat(stored).bodyJson().extractingPath("$.items[*].name").asArray().containsExactly("달걀", "양파");
+		int eggItemId = JsonPath.read(body(stored), "$.items[0].id");
+		// 레시피 양(2개)으로, 재료 목록의 분류(달걀 → 계란류)로 냉장 보관. 양파 1/6개는 1개로
+		assertThat(stored).bodyJson().extractingPath("$.items[0].category").isEqualTo("EGG");
+		assertThat(stored).bodyJson().extractingPath("$.items[0].location").isEqualTo("FRIDGE");
+		assertThat(stored).bodyJson().extractingPath("$.added." + eggItemId).asNumber()
+			.satisfies(q -> assertThat(new BigDecimal(q.toString())).isEqualByComparingTo("2"));
+		assertThat(stored).bodyJson().extractingPath("$.items[1].quantity").asNumber()
+			.satisfies(q -> assertThat(new BigDecimal(q.toString())).isEqualByComparingTo("1"));
+		// 넣은 것은 목록에서 빠진다
+		String after = body(send("GET", "/api/shopping-items", owner, null));
+		assertThat(JsonPath.<List<Object>>read(after, "$.bought")).isEmpty();
+		assertThat(JsonPath.<List<String>>read(after, "$.toBuy[*].name")).doesNotContain("달걀", "양파");
+	}
+
+	@Test
+	void onlyCheckedItemsCanBeStoredAndUncheckingGoesBackToTheList() {
+		int id = JsonPath.read(body(send("POST", "/api/shopping-items", owner, "{\"name\":\"두부" + tag + "\"}")),
+				"$.id");
+
+		MvcTestResult notChecked = send("POST", "/api/shopping-items/store", owner,
+				"{\"items\":[{\"id\":" + id + ",\"version\":0}]}");
+		assertThat(notChecked).hasStatus(HttpStatus.CONFLICT);
+		assertThat(notChecked).bodyJson().extractingPath("$.code").isEqualTo("SHOPPING_ITEM_NOT_BOUGHT");
+
+		send("POST", "/api/shopping-items/" + id + "/check", owner, "{\"version\":0}");
+		MvcTestResult unchecked = send("POST", "/api/shopping-items/" + id + "/uncheck", owner, "{\"version\":1}");
 		assertThat(unchecked).bodyJson().extractingPath("$.status").isEqualTo("TODO");
-		assertThat(send("GET", "/api/items/" + itemId, owner, null)).hasStatus(HttpStatus.NOT_FOUND);
+
+		// 화면이 본 version이 낡았으면 넣지 않는다
+		MvcTestResult stale = send("POST", "/api/shopping-items/store", owner,
+				"{\"items\":[{\"id\":" + id + ",\"version\":1}]}");
+		assertThat(stale).hasStatus(HttpStatus.CONFLICT);
+		assertThat(body(send("GET", "/api/items", owner, null))).doesNotContain("두부" + tag);
 	}
 
 	@Test
-	void boughtItemThatWasAlreadyUsedCannotBeUnchecked() {
-		MvcTestResult added = send("POST", "/api/shopping-items", owner, "{\"name\":\"두부" + tag + "\"}");
-		assertThat(added).hasStatus(HttpStatus.CREATED);
-		int id = JsonPath.read(body(added), "$.id");
-		MvcTestResult checked = send("POST", "/api/shopping-items/" + id + "/check", owner,
-				"{\"version\":0,\"category\":\"TOFU_BEAN\",\"location\":\"FRIDGE\"}");
-		int itemId = JsonPath.read(body(checked), "$.inventoryItemId");
-		int itemVersion = JsonPath.read(body(send("GET", "/api/items/" + itemId, owner, null)), "$.version");
-		send("POST", "/api/items/" + itemId + "/consume", owner,
-				"{\"version\":" + itemVersion + ",\"quantity\":0.5}");
-
-		MvcTestResult unchecked = send("POST", "/api/shopping-items/" + id + "/uncheck", owner,
-				"{\"version\":" + JsonPath.read(body(checked), "$.version") + "}");
-
-		assertThat(unchecked).hasStatus(HttpStatus.CONFLICT);
-		assertThat(unchecked).bodyJson().extractingPath("$.code").isEqualTo("BOUGHT_ITEM_USED");
-		assertThat(send("GET", "/api/items/" + itemId, owner, null)).hasStatusOk();
-	}
-
-	@Test
-	void checkingDoesNotMergeIntoTheSameItemAlreadyInTheFridge() {
+	void storingMergesIntoTheSameItemAlreadyInTheFridge() {
 		send("POST", "/api/items", owner, """
 				{"name":"우유%s","category":"DAIRY","quantity":1,"unit":"PIECE","location":"FRIDGE"}""".formatted(tag));
 		int id = JsonPath.read(body(send("POST", "/api/shopping-items", owner, "{\"name\":\"우유" + tag + "\"}")),
 				"$.id");
+		send("POST", "/api/shopping-items/" + id + "/check", owner, "{\"version\":0}");
 
-		MvcTestResult checked = send("POST", "/api/shopping-items/" + id + "/check", owner, "{\"version\":0}");
-		int version = JsonPath.read(body(checked), "$.version");
-		send("POST", "/api/shopping-items/" + id + "/uncheck", owner, "{\"version\":" + version + "}");
+		MvcTestResult stored = send("POST", "/api/shopping-items/store", owner,
+				"{\"items\":[{\"id\":" + id + ",\"version\":1}]}");
 
-		// 원래 있던 우유는 그대로 남는다 (같은 줄로 합쳐졌다면 같이 지워졌을 것)
-		String items = body(send("GET", "/api/items", owner, null));
-		List<Object> milk = JsonPath.read(items, "$[?(@.name == '우유" + tag + "')].quantity");
+		// 전에 넣은 우유의 분류·보관 위치를 따라 같은 줄에 합쳐진다
+		assertThat(stored).bodyJson().extractingPath("$.items[0].category").isEqualTo("DAIRY");
+		assertThat(stored).bodyJson().extractingPath("$.items[0].quantity").asNumber()
+			.satisfies(q -> assertThat(new BigDecimal(q.toString())).isEqualByComparingTo("2"));
+		List<Object> milk = JsonPath.read(body(send("GET", "/api/items", owner, null)),
+				"$[?(@.name == '우유" + tag + "')].id");
 		assertThat(milk).hasSize(1);
 	}
 

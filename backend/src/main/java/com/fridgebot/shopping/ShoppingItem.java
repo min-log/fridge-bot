@@ -23,8 +23,8 @@ import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 /**
- * 장보기 목록의 재료 하나 (설계 2.9, ADR 0013). 체크하면 재고와 이어지고, 체크를 취소하면 끊긴다.
- * 재고를 만들고 지우는 것은 서비스가 하고, 여기서는 상태 규칙만 지킨다
+ * 장보기 목록의 재료 하나 (설계 2.9, ADR 0026). 체크하면 "샀음"으로 표시만 하고,
+ * "냉장고에 넣기"로 확정하면 서비스가 재고를 만들고 이 항목을 지운다
  */
 @Entity
 @Table(name = "shopping_items")
@@ -59,8 +59,6 @@ public class ShoppingItem {
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false)
 	private ShoppingStatus status;
-
-	private Long inventoryItemId;
 
 	private Long createdBy;
 
@@ -105,29 +103,29 @@ public class ShoppingItem {
 		return RecipeNames.canonical(name);
 	}
 
-	/** 샀음: 만든 재고와 잇는다 */
-	public void bought(Long inventoryItemId, Instant now) {
+	/** 샀음으로 체크 (아직 냉장고에 넣지 않음) */
+	public void check(Instant now) {
 		if (status != ShoppingStatus.TODO) {
 			throw ApiException.conflict("SHOPPING_ITEM_ALREADY_BOUGHT", "이미 산 것으로 표시했어요.");
 		}
 		this.status = ShoppingStatus.BOUGHT;
-		this.inventoryItemId = Objects.requireNonNull(inventoryItemId, "inventoryItemId");
 		this.boughtAt = now;
 	}
 
-	/**
-	 * 체크 취소: 다시 살 것으로 되돌린다.
-	 * @return 지워야 할 재고 (재고가 이미 지워졌으면 null)
-	 */
-	public Long unbought() {
+	/** 체크 취소: 다시 살 것으로 */
+	public void uncheck() {
 		if (status != ShoppingStatus.BOUGHT) {
 			throw ApiException.conflict("SHOPPING_ITEM_NOT_BOUGHT", "아직 사지 않은 재료예요.");
 		}
-		Long linked = inventoryItemId;
 		this.status = ShoppingStatus.TODO;
-		this.inventoryItemId = null;
 		this.boughtAt = null;
-		return linked;
+	}
+
+	/** 냉장고에 넣으려면 먼저 산 것으로 체크해야 한다 */
+	public void requireBought() {
+		if (status != ShoppingStatus.BOUGHT) {
+			throw ApiException.conflict("SHOPPING_ITEM_NOT_BOUGHT", "산 것으로 체크한 재료만 냉장고에 넣을 수 있어요.");
+		}
 	}
 
 	public void requireVersion(Long expected) {

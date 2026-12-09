@@ -230,17 +230,22 @@ export interface ShoppingItem {
   recipeId: number | null
   /** 레시피에서 담았으면 그 레시피 이름 */
   recipeTitle: string | null
+  /** TODO 살 것, BOUGHT 산 것으로 체크함 (냉장고에 넣기 전) */
   status: ShoppingStatus
-  /** 샀음으로 체크해 만든 재고 */
-  inventoryItemId: number | null
   version: number
 }
 
 /** GET /api/shopping-items */
 export interface ShoppingList {
   toBuy: ShoppingItem[]
-  /** 최근에 산 것부터 30개 */
+  /** 산 것으로 체크했고 아직 냉장고에 넣지 않은 것 (체크한 순) */
   bought: ShoppingItem[]
+}
+
+/** POST /api/shopping-items/store: 냉장고에 넣은 재고와 재고마다 이번에 늘어난 양 */
+export interface StoredFromShopping {
+  items: InventoryItem[]
+  added: Record<number, number>
 }
 
 /** POST /api/recipes/{id}/cook */

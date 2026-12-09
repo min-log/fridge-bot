@@ -104,36 +104,6 @@ public class InventoryService {
 		return create(userId, request, null);
 	}
 
-	/**
-	 * 장보기에서 산 재료를 담는다. 같은 재료가 있어도 합치지 않고 새 줄로 둔다:
-	 * 체크를 취소하면 이 줄만 지워야 해서다 (ADR 0013). 호출하는 쪽의 트랜잭션에 묶인다
-	 */
-	@Transactional
-	public InventoryItemView createSeparately(Long userId, NewItem request) {
-		return create(userId, request, null, false);
-	}
-
-	/**
-	 * 장보기 체크 취소: 그때 담은 재고를 지운다. 이미 조금이라도 쓰거나 버렸으면 지우지 않는다.
-	 * 냉장고에서 먼저 지운 재고면 그대로 둔다
-	 */
-	@Transactional
-	public void deleteBought(Long userId, Long itemId) {
-		Long householdId = householdService.requireHouseholdId(userId);
-		InventoryItem item = itemRepository.findByIdAndHouseholdIdAndStatusNot(itemId, householdId, ItemStatus.DELETED)
-			.orElse(null);
-		if (item == null) {
-			return;
-		}
-		boolean used = item.getStatus() != ItemStatus.ACTIVE || eventRepository.findByItemIdOrderById(itemId)
-			.stream()
-			.anyMatch(e -> e.getType() == InventoryEventType.CONSUME || e.getType() == InventoryEventType.DISCARD);
-		if (used) {
-			throw ApiException.conflict("BOUGHT_ITEM_USED", "이미 쓰거나 버린 재료라 되돌릴 수 없어요.");
-		}
-		saveChange(item, item.delete(userId));
-	}
-
 	/** 이 이름으로 마지막에 담은 재고 (장보기에서 산 재료의 분류·보관 위치를 이전처럼 맞추는 데 쓴다) */
 	@Transactional(readOnly = true)
 	public Optional<InventoryItem> lastWithName(Long householdId, String name) {
@@ -141,10 +111,6 @@ public class InventoryService {
 	}
 
 	private InventoryItemView create(Long userId, NewItem request, Long receiptId) {
-		return create(userId, request, receiptId, true);
-	}
-
-	private InventoryItemView create(Long userId, NewItem request, Long receiptId, boolean mergeSame) {
 		Long householdId = householdService.requireHouseholdId(userId);
 		LocalDate today = today();
 		LocalDate purchasedOn = request.purchasedOn() == null ? today : request.purchasedOn();
@@ -155,7 +121,7 @@ public class InventoryService {
 				? shelfLifePolicy.estimate(request.name(), request.category(), request.location(), purchasedOn) : null;
 		String name = request.name().strip();
 		LocalDate expiresOn = request.expiresOn() != null ? request.expiresOn() : estimated;
-		InventoryItem same = !mergeSame ? null : itemRepository
+		InventoryItem same = itemRepository
 			.findFirstByHouseholdIdAndStatusAndNameAndCategoryAndUnitAndLocationAndExpiresOnOrderById(householdId,
 					ItemStatus.ACTIVE, name, request.category(), request.unit(), request.location(), expiresOn)
 			.orElse(null);
