@@ -21,7 +21,12 @@ record ReceiptScore(int expectedItems, int predictedItems, int matched, int name
 	}
 
 	static ReceiptScore of(Expected expected, ReceiptParseResult result) {
-		List<ReceiptLine> remaining = new ArrayList<>(result.lines());
+		return of(expected, result, result.lines());
+	}
+
+	/** 앱이 저장하는 것과 같게 재료 목록 규칙까지 적용한 품목(lines)으로 채점할 때 */
+	static ReceiptScore of(Expected expected, ReceiptParseResult result, List<ReceiptLine> lines) {
+		List<ReceiptLine> remaining = new ArrayList<>(lines);
 		int predicted = remaining.size();
 		int matched = 0;
 		int nameMatched = 0;

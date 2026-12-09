@@ -17,9 +17,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.retry.NonTransientAiException;
+import org.springframework.ai.retry.TransientAiException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.ResourceAccessException;
 
 /**
  * 모든 AI 호출이 거치는 곳 (설계 6.1).
@@ -77,6 +80,12 @@ public class AiGateway {
 				throw ex;
 			}
 			catch (RuntimeException ex) {
+				if (Thread.interrupted()) {
+					// 사용자가 멈췄다 (영수증 읽기 화면을 나감). 다시 시도하지 않는다.
+					// 인터럽트 표시는 지운다: 남아 있으면 이어지는 기록 저장(DB)이 실패할 수 있다
+					failure = new AiCallException("AI_CANCELLED", "호출을 멈춤", ex);
+					break;
+				}
 				failure = classify(ex);
 				log.warn("AI 호출 실패 feature={} attempt={} code={}: {}", request.feature(), attempt + 1,
 						failure.getCode(), ex.toString());
@@ -115,7 +124,8 @@ public class AiGateway {
 
 	private void record(AiRequest request, int input, int output, long started, String errorCode) {
 		long latencyMs = Duration.ofNanos(System.nanoTime() - started).toMillis();
-		usageLogRepository.save(new AiUsageLog(request, request.model(), input, output, latencyMs, errorCode,
+		BigDecimal cost = properties.provider().costUsd(request.model(), input, output);
+		usageLogRepository.save(new AiUsageLog(request, request.model(), input, output, latencyMs, cost, errorCode,
 				clock.instant()));
 	}
 
@@ -137,6 +147,16 @@ public class AiGateway {
 			return new AiCallException("AI_REJECTED", "요청 오류 " + status, ex);
 		}
 		if (ex instanceof AnthropicIoException || ex instanceof AnthropicRetryableException) {
+			return new AiCallException("AI_TIMEOUT", "연결 실패 또는 시간 초과", ex);
+		}
+		// Ollama(Spring AI RestClient): 4xx는 NonTransient, 5xx는 Transient, 연결 실패·시간 초과는 ResourceAccess
+		if (ex instanceof NonTransientAiException) {
+			return new AiCallException("AI_REJECTED", "요청 오류", ex);
+		}
+		if (ex instanceof TransientAiException) {
+			return new AiCallException("AI_SERVER_ERROR", "AI 서버 오류", ex);
+		}
+		if (ex instanceof ResourceAccessException) {
 			return new AiCallException("AI_TIMEOUT", "연결 실패 또는 시간 초과", ex);
 		}
 		return new AiCallException("AI_ERROR", "알 수 없는 오류", ex);

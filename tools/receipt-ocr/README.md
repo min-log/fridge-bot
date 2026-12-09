@@ -56,3 +56,9 @@ cd backend && set -a && source ../.env && set +a && RECEIPT_SAMPLES_DIR=~/receip
 - `RECEIPT_COMPARE`가 없으면 `image:<AI_RECEIPT_MODEL>` 하나만 돈다
 - 결과: `backend/build/receipt-compare/report.md`(방식별 표)와 영수증·방식별 JSON. 영수증 내용이 들어 있어 커밋하지 않는다
 - 표의 숫자(정확도·장당 비용·시간)만 `docs/결과.md`에 옮긴다
+
+로컬 Ollama 모델도 같은 방식으로 채점한다(비용 없음, ADR 0023). 한 번 실행에는 한 제공사만 쓰므로, Claude와 비교하려면 두 번 돌리고 각 `report.md`를 따로 보관한다.
+
+```bash
+cd backend && set -a && source ../.env && set +a && AI_CHAT_PROVIDER=ollama RECEIPT_SAMPLES_DIR=~/receipts RECEIPT_COMPARE="image:qwen2.5vl:7b" ./gradlew llmTest
+```

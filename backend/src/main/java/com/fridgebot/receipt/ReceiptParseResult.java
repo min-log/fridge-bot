@@ -6,7 +6,10 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 
+import com.fridgebot.ingredient.IngredientCatalog;
+import com.fridgebot.ingredient.IngredientCatalog.Ingredient;
 import com.fridgebot.inventory.ItemCategory;
 import com.fridgebot.inventory.QuantityUnit;
 
@@ -22,15 +25,22 @@ public record ReceiptParseResult(String storeName, String purchasedOn, BigDecima
 			BigDecimal unitPrice, BigDecimal amount, Boolean food) {
 	}
 
+	/** 재료 목록 없이 모델 출력만으로 정리한다 (채점·단위 테스트용) */
+	public List<ReceiptLine> lines() {
+		return lines(IngredientCatalog.EMPTY);
+	}
+
 	/**
 	 * 저장할 품목으로 정리한다.
 	 * <ul>
 	 * <li>이름이 없거나, 수량·금액이 0 이하인 줄(할인·환불 줄 등)은 뺀다</li>
-	 * <li>모르는 카테고리는 기타(ETC), 모르는 단위는 개(PIECE)</li>
-	 * <li>먹는 것이 아니면(food=false) 재고 제외로 표시한다</li>
+	 * <li>모르는 단위는 개(PIECE)</li>
+	 * <li>분류: 모델이 정한 분류가 없거나 기타(ETC)면, 재고 이름을 재료 목록에서 찾아 그 분류를 쓴다. 못 찾으면 기타</li>
+	 * <li>재고 제외: 재료 목록에 있는 이름이면 먹는 것으로 본다. 아니면 모델의 food 값을 따르고,
+	 * 모델에게 묻지 않았으면(food 없음) 봉투·세제 같은 말이 들어간 품목만 제외한다 (ADR 0024)</li>
 	 * </ul>
 	 */
-	public List<ReceiptLine> lines() {
+	public List<ReceiptLine> lines(IngredientCatalog catalog) {
 		if (items == null) {
 			return List.of();
 		}
@@ -39,8 +49,15 @@ public record ReceiptParseResult(String storeName, String purchasedOn, BigDecima
 			String name = trim(line.name() != null && !line.name().isBlank() ? line.name() : raw);
 			BigDecimal unitPrice = line.unitPrice() != null && line.unitPrice().signum() > 0 ? line.unitPrice()
 					: null;
-			return new ReceiptLine(raw, name, category(line.category()), line.quantity(), unit(line.unit()),
-					unitPrice, line.amount(), Boolean.FALSE.equals(line.food()));
+			Optional<Ingredient> known = catalog.find(name);
+			ItemCategory category = category(line.category());
+			if (category == ItemCategory.ETC && known.isPresent()) {
+				category = known.get().category();
+			}
+			boolean excluded = known.isEmpty() && (line.food() != null ? !line.food()
+					: IngredientCatalog.looksNonFood(raw) || IngredientCatalog.looksNonFood(name));
+			return new ReceiptLine(raw, name, category, line.quantity(), unit(line.unit()), unitPrice, line.amount(),
+					excluded);
 		}).toList();
 	}
 

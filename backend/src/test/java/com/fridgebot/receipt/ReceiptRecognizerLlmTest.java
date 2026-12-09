@@ -17,6 +17,8 @@ import java.util.stream.Stream;
 
 import com.fridgebot.TestcontainersConfiguration;
 import com.fridgebot.ai.AiProperties;
+import com.fridgebot.ai.AiProvider;
+import com.fridgebot.ingredient.IngredientCatalog;
 import com.fridgebot.ai.AiUsageLog;
 import com.fridgebot.ai.AiUsageLogRepository;
 import com.fridgebot.receipt.ReceiptRecognizer.RecognitionFailedException;
@@ -31,8 +33,9 @@ import org.springframework.test.context.ActiveProfiles;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 실제 Claude API로 영수증을 인식하고, 인식 방식(사진 / OCR 글자)과 모델을 나란히 비교한다.
- * 비용이 들어 CI에서 빼고 손으로만 돌린다. 사용법은 tools/receipt-ocr/README.md.
+ * 실제 AI(Claude API 또는 AI_CHAT_PROVIDER=ollama면 로컬 Ollama)로 영수증을 인식하고,
+ * 인식 방식(사진 / OCR 글자)과 모델을 나란히 비교한다.
+ * 비용이 들거나 로컬 모델이 필요해 CI에서 빼고 손으로만 돌린다. 사용법은 tools/receipt-ocr/README.md.
  * <ul>
  * <li>RECEIPT_SAMPLES_DIR: 영수증 사진 폴더 (저장소 밖. 개인 정보라 저장소에 두지 않는다)</li>
  * <li>RECEIPT_COMPARE: 비교할 방식, 쉼표로 구분. {@code image:모델} 또는 {@code ocr:모델}.
@@ -70,6 +73,10 @@ class ReceiptRecognizerLlmTest {
 
 	@Autowired
 	JsonMapper jsonMapper;
+
+	/** 앱이 저장할 때처럼 재료 목록으로 분류·식품 여부를 맞춘 뒤 채점한다 (ADR 0024) */
+	@Autowired
+	IngredientCatalog ingredientCatalog;
 
 	record Mode(String input, String model) {
 
@@ -113,8 +120,8 @@ class ReceiptRecognizerLlmTest {
 	@Test
 	void compareRecognitionModes() throws IOException {
 		String dir = System.getenv("RECEIPT_SAMPLES_DIR");
-		assumeTrue(dir != null && System.getenv("ANTHROPIC_API_KEY") != null,
-				"RECEIPT_SAMPLES_DIR, ANTHROPIC_API_KEY가 없어 건너뜀");
+		boolean keyReady = aiProperties.provider() == AiProvider.OLLAMA || System.getenv("ANTHROPIC_API_KEY") != null;
+		assumeTrue(dir != null && keyReady, "RECEIPT_SAMPLES_DIR, ANTHROPIC_API_KEY(Claude일 때)가 없어 건너뜀");
 		String compare = System.getenv("RECEIPT_COMPARE");
 		List<Mode> modes = compare == null || compare.isBlank() ? List.of(new Mode("image", aiProperties.receiptModel()))
 				: Arrays.stream(compare.split(",")).map(Mode::parse).toList();
@@ -182,7 +189,7 @@ class ReceiptRecognizerLlmTest {
 		Files.writeString(OUT.resolve(stem + "." + mode.label() + ".json"),
 				jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(result));
 
-		List<ReceiptLine> lines = result.lines();
+		List<ReceiptLine> lines = result.lines(ingredientCatalog);
 		BigDecimal itemsTotal = lines.stream().map(ReceiptLine::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
 		if (result.total() != null && result.total().compareTo(itemsTotal) == 0) {
 			tally.consistent++;
@@ -193,7 +200,7 @@ class ReceiptRecognizerLlmTest {
 				line.name(), line.category(), line.quantity(), line.unit(), line.amount(),
 				line.excluded() ? " (재고 제외)" : ""));
 		if (expected != null) {
-			ReceiptScore score = ReceiptScore.of(expected, result);
+			ReceiptScore score = ReceiptScore.of(expected, result, lines);
 			tally.scores.add(score);
 			System.out.printf("  채점: 품목 %d/%d (예측 %d줄), 이름 %d, 카테고리 %d/%d, 먹는 것 %d/%d, 합계 %s%n",
 					score.matched(), score.expectedItems(), score.predictedItems(), score.nameMatched(),

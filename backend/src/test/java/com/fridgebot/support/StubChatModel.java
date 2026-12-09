@@ -58,6 +58,25 @@ public class StubChatModel implements ChatModel {
 		return this;
 	}
 
+	/**
+	 * 인터럽트될 때까지 답하지 않는다 (오래 걸리는 로컬 모델 흉내).
+	 * 실제 HTTP 클라이언트처럼 인터럽트 표시를 남긴 채 예외를 던지고, 그때 latch를 연다
+	 */
+	public StubChatModel thenHangUntilInterrupted(java.util.concurrent.CountDownLatch interrupted) {
+		script.add(prompt -> {
+			try {
+				Thread.sleep(java.time.Duration.ofSeconds(30));
+				throw new IllegalStateException("인터럽트되지 않음");
+			}
+			catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+				interrupted.countDown();
+				throw new org.springframework.web.client.ResourceAccessException("Request was interrupted");
+			}
+		});
+		return this;
+	}
+
 	public List<Prompt> prompts() {
 		return prompts;
 	}

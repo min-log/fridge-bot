@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - 'backend/**'
+      - 'frontend/src/items/*.json'
       - '.github/workflows/backend-ci.yml'
   push:
     branches: [main]
     paths:
       - 'backend/**'
+      - 'frontend/src/items/*.json'
       - '.github/workflows/backend-ci.yml'
 
 permissions:

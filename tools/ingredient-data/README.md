@@ -21,3 +21,5 @@ python3 -I tools/ingredient-data/build.py                                       
 
 ## 갱신
 `.github/workflows/ingredient-data.yml`이 매년 2월 1일(원본 기준일 12~1월 뒤)에 받기·정리를 돌리고, 바뀐 것이 있으면 PR을 연다. 저장소 Secret `DATA_GO_KR_SERVICE_KEY`가 필요하다. 수동 실행은 Actions 탭의 "Run workflow".
+
+백엔드도 이 파일과 `frontend/src/items/commonItems.json`(흔한 재료)을 빌드할 때 가져가 영수증 품목의 분류를 맞춘다(ADR 0024). 갱신 PR이 열리면 backend-ci도 같이 돈다.

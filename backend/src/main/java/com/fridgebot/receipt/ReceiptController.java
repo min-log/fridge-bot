@@ -80,6 +80,13 @@ public class ReceiptController {
 		return ResponseEntity.accepted().body(receiptService.retry(userId, id));
 	}
 
+	/** 읽는 화면을 나가면 읽기를 멈춘다. 이미 끝났으면 아무것도 하지 않는다 */
+	@PostMapping("/{id}/cancel")
+	public ResponseEntity<Void> cancel(@CurrentUserId Long userId, @PathVariable Long id) {
+		receiptService.cancel(userId, id);
+		return ResponseEntity.noContent().build();
+	}
+
 	public record EditReceiptRequest(@NotNull Long version, @Size(max = 100) String storeName, LocalDate purchasedOn,
 			@DecimalMin("0") @Digits(integer = 10, fraction = 2) BigDecimal totalAmount,
 			@NotEmpty @Size(max = 200) List<@Valid @NotNull ItemRequest> items) {

@@ -32,6 +32,26 @@ class ReceiptTest {
 	}
 
 	@Test
+	void cancelStopsOnlyWhileReading() {
+		Receipt uploaded = receipt();
+		assertThat(uploaded.cancel()).isTrue();
+		assertThat(uploaded.getStatus()).isEqualTo(ReceiptStatus.FAILED);
+		assertThat(uploaded.getFailureReason()).isEqualTo(Receipt.CANCELLED);
+		assertThat(uploaded.startParsing()).as("멈춘 영수증은 읽기 시작하지 않는다").isFalse();
+
+		Receipt parsing = receipt();
+		parsing.startParsing();
+		assertThat(parsing.cancel()).isTrue();
+		assertThat(parsing.canRetry(NOW)).as("다시 읽을 수 있다").isTrue();
+
+		Receipt parsed = receipt();
+		parsed.startParsing();
+		parsed.parsed("마트", LocalDate.of(2026, 12, 1), new BigDecimal("3000"), List.of(line("우유", "3000")));
+		assertThat(parsed.cancel()).as("이미 읽은 영수증은 그대로").isFalse();
+		assertThat(parsed.getStatus()).isEqualTo(ReceiptStatus.PARSED);
+	}
+
+	@Test
 	void parsesOnlyOnceFromUploaded() {
 		Receipt receipt = receipt();
 

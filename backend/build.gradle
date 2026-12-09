@@ -37,6 +37,8 @@ dependencies {
 	implementation 'org.flywaydb:flyway-database-postgresql'
 	// Claude 호출. 공식 Anthropic Java SDK(com.anthropic) 위에서 동작함 (ADR 0016)
 	implementation 'org.springframework.ai:spring-ai-starter-model-anthropic'
+	// 로컬 비전 모델(Ollama)로도 영수증을 읽을 수 있게 함. 어느 쪽을 쓸지는 AI_CHAT_PROVIDER (ADR 0023)
+	implementation 'org.springframework.ai:spring-ai-starter-model-ollama'
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'org.postgresql:postgresql'
 	annotationProcessor 'org.projectlombok:lombok'
@@ -54,6 +56,22 @@ dependencies {
 	testCompileOnly 'org.projectlombok:lombok'
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 	testAnnotationProcessor 'org.projectlombok:lombok'
+}
+
+// 영수증 품목의 분류를 맞출 재료 목록. 프론트 검색과 같은 파일을 빌드할 때 가져온다 (ADR 0024)
+def ingredientFiles = file('../frontend/src/items')
+tasks.named('processResources', ProcessResources) {
+	from(ingredientFiles) {
+		include 'commonItems.json', 'ingredients.json'
+		into 'ingredients'
+	}
+	doFirst {
+		['commonItems.json', 'ingredients.json'].each {
+			if (!new File(ingredientFiles, it).isFile()) {
+				throw new GradleException("재료 목록이 없음: frontend/src/items/$it (백엔드 이미지는 저장소 루트에서 빌드한다)")
+			}
+		}
+	}
 }
 
 tasks.named('test') {

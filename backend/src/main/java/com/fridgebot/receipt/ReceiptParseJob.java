@@ -27,6 +27,8 @@ public class ReceiptParseJob {
 
 	private final ReceiptImageStore imageStore;
 
+	private final ReceiptParseRunning running;
+
 	@Async(AiConfig.EXECUTOR)
 	@TransactionalEventListener
 	public void onParseRequested(ReceiptParseRequested event) {
@@ -35,7 +37,14 @@ public class ReceiptParseJob {
 			return;
 		}
 		try {
-			ReceiptParseResult result = recognize(target, event.userId());
+			ReceiptParseResult result;
+			running.start(target.receiptId());
+			try {
+				result = recognize(target, event.userId());
+			}
+			finally {
+				running.finish(target.receiptId());
+			}
 			receiptService.completeParsing(target.receiptId(), result);
 		}
 		catch (RecognitionFailedException ex) {

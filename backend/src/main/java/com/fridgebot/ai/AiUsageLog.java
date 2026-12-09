@@ -54,14 +54,14 @@ public class AiUsageLog {
 	private Instant createdAt;
 
 	AiUsageLog(AiRequest request, String model, int inputTokens, int outputTokens, long latencyMs,
-			String errorCode, Instant createdAt) {
+			BigDecimal costUsd, String errorCode, Instant createdAt) {
 		this.householdId = request.householdId();
 		this.userId = request.userId();
 		this.feature = request.feature();
 		this.model = model;
 		this.inputTokens = inputTokens;
 		this.outputTokens = outputTokens;
-		this.costUsd = ModelPricing.costUsd(model, inputTokens, outputTokens);
+		this.costUsd = costUsd;
 		this.latencyMs = (int) Math.min(latencyMs, Integer.MAX_VALUE);
 		this.success = errorCode == null;
 		this.errorCode = errorCode;
