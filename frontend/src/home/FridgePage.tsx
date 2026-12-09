@@ -1,9 +1,11 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { entries, locationLabels } from '../api/labels'
 import { useItems, useMe } from '../api/queries'
 import type { InventoryItem, StorageLocation } from '../api/types'
 import { ErrorText } from '../components/ui'
+import { resetMenuChat } from '../menus/menuChat'
 import Wordmark from '../components/Wordmark'
 import ItemRow from './ItemRow'
 import { itemLook } from './itemLook'
@@ -30,6 +32,7 @@ const SHRINK_MS = 200
 export default function FridgePage() {
   const me = useMe()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const items = useItems()
   const door = useFridgeDoor()
   const [panel, setPanel] = useState<Panel>(null)
@@ -194,7 +197,10 @@ export default function FridgePage() {
         ) : (
           <button
             type="button"
-            onClick={() => navigate('/menus')}
+            onClick={() => {
+              resetMenuChat(queryClient)
+              navigate('/menus')
+            }}
             className="flex h-14 flex-[1.25] items-center justify-center gap-2 rounded-2xl bg-[#111111] text-[15px] font-bold text-white"
           >
             <SparkleIcon />

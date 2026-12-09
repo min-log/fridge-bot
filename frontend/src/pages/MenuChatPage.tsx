@@ -6,6 +6,7 @@ import { menuStatusKey, useMenuStatus } from '../api/queries'
 import type { MenuCandidate, MenuSearchResult } from '../api/types'
 import { errorMessage } from '../components/errors'
 import { TofuFace } from '../home/Tofu'
+import { CHAT_KEY, resetMenuChat } from '../menus/menuChat'
 import { SearchLinks } from '../menus/SearchLinks'
 
 const EXAMPLES = ['집들이 음식', '크리스마스 요리', '초보도 간단한 요리', '맥주 안주']
@@ -15,9 +16,6 @@ type Message =
   | { id: number; role: 'tofu'; status: 'pending' }
   | { id: number; role: 'tofu'; status: 'done'; result: MenuSearchResult }
   | { id: number; role: 'tofu'; status: 'error'; text: string }
-
-/** 대화는 화면을 나갔다 와도(레시피를 보고 돌아와도) 남게 쿼리 캐시에 둔다. 새로 고치면 사라진다 */
-const CHAT_KEY = ['menu-chat'] as const
 
 /**
  * 질문으로 메뉴 찾기 (설계 2.8): 채팅처럼 묻고 두부가 메뉴를 답한다.
@@ -63,7 +61,7 @@ export default function MenuChatPage() {
     <div className="mx-auto flex h-dvh max-w-lg flex-col bg-[#f3f3f1]">
       <header className="shrink-0 px-4 pt-[max(12px,env(safe-area-inset-top))]">
         <div className="flex items-center gap-2 py-3">
-          <Link to="/" aria-label="냉장고로 돌아가기" className="flex size-10 items-center justify-center rounded-xl bg-white ring-1 ring-[#dcdcd8]">
+          <Link to="/" onClick={() => resetMenuChat(queryClient)} aria-label="냉장고로 돌아가기" className="flex size-10 items-center justify-center rounded-xl bg-white ring-1 ring-[#dcdcd8]">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M15 18l-6-6 6-6" />
             </svg>

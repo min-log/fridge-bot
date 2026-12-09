@@ -1223,4 +1223,27 @@ describe('레시피', () => {
     expect(searched).toBe(false)
     expect(screen.getByRole('link', { name: '레시피 이름으로 찾아보기' })).toHaveAttribute('href', '/recipes')
   })
+
+  it('메뉴 추천 창을 닫았다 다시 열면 이전 대화가 지워진다', async () => {
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([])),
+      http.get('/api/menus/status', () => HttpResponse.json({ available: true, reason: null })),
+      http.post('/api/menus/search', () =>
+        HttpResponse.json({ question: '맥주 안주', menus: [{ name: '감바스', recipeId: 4 }], links: [] }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderApp('/')
+
+    await user.click(await screen.findByRole('button', { name: /메뉴 추천 받기/ }))
+    await user.click(await screen.findByRole('button', { name: '맥주 안주' }))
+    expect(await screen.findByRole('link', { name: /감바스/ })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: '냉장고로 돌아가기' }))
+    await user.click(await screen.findByRole('button', { name: /메뉴 추천 받기/ }))
+    expect(await screen.findByText(/어떤 메뉴를 찾을까요\? 상황을 말해 주면/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /감바스/ })).not.toBeInTheDocument()
+  })
 })
