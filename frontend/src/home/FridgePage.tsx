@@ -5,7 +5,6 @@ import { useItems, useMe } from '../api/queries'
 import type { InventoryItem, StorageLocation } from '../api/types'
 import { ErrorText } from '../components/ui'
 import Wordmark from '../components/Wordmark'
-import MenuSearch from '../menus/MenuSearch'
 import ItemRow from './ItemRow'
 import { itemLook } from './itemLook'
 import SettingsSheet from './SettingsSheet'
@@ -14,7 +13,7 @@ import Tofu, { TofuFace } from './Tofu'
 import { tofuBubble, URGENT_DAYS, type DoorPhase } from './tofuLines'
 import { useFridgeDoor } from './useFridgeDoor'
 
-type Panel = 'saved' | 'shop' | 'settings' | 'recommend' | 'chat' | null
+type Panel = 'saved' | 'shop' | 'settings' | 'chat' | null
 
 // 하단 버튼 영역 높이와 바닥 높이. 냉장고·두부·목록 위치를 모두 여기에 맞춘다
 const BAR = '92px'
@@ -195,7 +194,7 @@ export default function FridgePage() {
         ) : (
           <button
             type="button"
-            onClick={() => setPanel('recommend')}
+            onClick={() => navigate('/menus')}
             className="flex h-14 flex-[1.25] items-center justify-center gap-2 rounded-2xl bg-[#111111] text-[15px] font-bold text-white"
           >
             <SparkleIcon />
@@ -213,12 +212,6 @@ export default function FridgePage() {
       {panel === 'shop' && (
         <Sheet title="장보기 목록" onClose={close}>
           <ComingSoon lines={['레시피에 모자란 재료를 담아요', '체크하면 냉장고에 바로 들어가요']} />
-        </Sheet>
-      )}
-      {panel === 'recommend' && (
-        <Sheet title="메뉴 추천 받기" subtitle="집들이 · 파티 · 간단한 메뉴 · 안주" onClose={close}>
-          <MenuSearch />
-          <RecipesLink />
         </Sheet>
       )}
       {panel === 'chat' && (

@@ -942,7 +942,7 @@ describe('레시피', () => {
     renderApp('/')
 
     await user.click(await screen.findByRole('button', { name: /메뉴 추천 받기/ }))
-    await user.click(await screen.findByRole('link', { name: '레시피 찾아보기' }))
+    await user.click(await screen.findByRole('link', { name: '레시피 이름으로 찾아보기' }))
     expect(await screen.findByRole('link', { name: /계란말이/ })).toBeInTheDocument()
 
     await user.type(screen.getByRole('searchbox', { name: '레시피 이름' }), '두부')
@@ -1035,6 +1035,8 @@ describe('레시피', () => {
 
     const menus = await screen.findByRole('list', { name: '찾은 메뉴' })
     expect(asked).toEqual({ question: '집들이 음식' })
+    // 내 질문은 말풍선으로 남는다
+    expect(within(screen.getByRole('main', { name: '대화' })).getByText('집들이 음식')).toBeInTheDocument()
     expect(within(menus).getByRole('button', { name: /월남쌈/ })).toHaveTextContent('레시피 보기')
     await user.click(within(menus).getByRole('button', { name: /밀푀유나베/ }))
 
@@ -1070,7 +1072,9 @@ describe('레시피', () => {
     expect(screen.getByRole('link', { name: '새우회 손질법' })).toHaveAttribute('href', 'https://blog.example/2')
 
     await user.type(screen.getByRole('textbox', { name: '어떤 메뉴를 찾을까요' }), '크리스마스 요리')
-    await user.click(screen.getByRole('button', { name: '찾기' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('지금은 메뉴를 찾을 수 없어요')
+    await user.click(screen.getByRole('button', { name: '보내기' }))
+    expect(await screen.findByText(/지금은 메뉴를 찾을 수 없어요/)).toBeInTheDocument()
+    // 앞의 대화도 그대로 남아 있다
+    expect(screen.getByRole('link', { name: '새우회 손질법' })).toBeInTheDocument()
   })
 })
