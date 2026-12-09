@@ -92,6 +92,19 @@ class MenuIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void whenAiPicksNothingFillsWithOurRecipesNamedInSearchResults() {
+		String dish = "감자국" + tag;
+		Long recipeId = recipes.save(Recipe.fromPublicDb("menu-" + tag, dish, "국", List.of("끓인다."), List.of())).getId();
+		naver.thenReturn(List.of(result("매콤 계란" + dish + " 레시피 | 요리초보도 쉽게", "칼칼해요")));
+		ai.thenReturn("{\"menus\":[\"요리초보도 쉽게 만드는 칼칼한 감자국 레시피\"]}");
+
+		MvcTestResult result = post("/api/menus/search", "{\"question\":\"초보도 간단한 요리" + tag + "\"}");
+
+		assertThat(result).bodyJson().extractingPath("$.menus[*].name").asArray().containsExactly(dish);
+		assertThat(result).bodyJson().extractingPath("$.menus[0].recipeId").asNumber().isEqualTo(recipeId.intValue());
+	}
+
+	@Test
 	void naverUnavailableIs503() {
 		naver.thenUnavailable("NAVER_NOT_CONFIGURED");
 

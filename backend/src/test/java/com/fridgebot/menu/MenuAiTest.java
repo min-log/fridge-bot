@@ -7,6 +7,7 @@ import java.util.Set;
 
 import com.fridgebot.menu.NaverSearch.SearchResult;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
 
 class MenuAiTest {
 
@@ -39,6 +40,18 @@ class MenuAiTest {
 				many, name -> false))
 			.containsExactly("가지볶음", "나물무침", "계란찜", "된장국", "김치전");
 		assertThat(MenuAi.validMenus(null, results, name -> false)).isEmpty();
+	}
+
+	@Test
+	void readsMenuNamesFromSlightlyDifferentShapes() {
+		MenuAi ai = new MenuAi(null, null, JsonMapper.builder().build());
+
+		assertThat(ai.menuNames("{\"menus\":[\"잡채\",\"갈비찜\"]}")).containsExactly("잡채", "갈비찜");
+		assertThat(ai.menuNames("[\"잡채\"]")).containsExactly("잡채");
+		assertThat(ai.menuNames("{\"menus\":[{\"name\":\"잡채\"},{\"dish\":\"갈비찜\"},{\"x\":1}]}")).containsExactly("잡채", "갈비찜");
+		assertThat(ai.menuNames("{\"dishes\":[\"월남쌈\"]}")).containsExactly("월남쌈");
+		assertThat(ai.menuNames(MenuAi.stripCodeFence("```json\n{\"menus\":[\"잡채\"]}\n```"))).containsExactly("잡채");
+		assertThat(ai.menuNames("메뉴는 잡채")).isEmpty();
 	}
 
 	@Test

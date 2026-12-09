@@ -25,6 +25,7 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -49,10 +50,11 @@ public class MenuAi {
 
 	static final String MENU_PROMPT = """
 			너는 요리 메뉴 이름을 고르는 도우미다. 사용자의 질문과 네이버 블로그 검색 결과(제목·요약)를 받는다.
-			검색 결과에 나온 요리 중 질문에 맞는 것을 3~5개 골라 요리 이름만 쓴다.
-			- 블로그 제목을 그대로 쓰지 말고, 그 안의 요리 이름만 짧게 쓴다.
-			  예: "요리 초보도 쉽게 만드는 고구마 맛탕" → "고구마 맛탕", "손님초대 2시간 전 완성한 문어 파피요트·동파육" → "문어 파피요트", "동파육"
-			- "초간단", "황금레시피", "집들이 음식", "반찬"처럼 요리 이름이 아닌 말은 쓰지 않는다.
+			검색 결과에 적힌 요리 중 질문에 맞는 것을 3~5개 골라 요리 이름만 쓴다.
+			- 검색 결과에 실제로 적힌 요리만 쓴다.
+			- 블로그 제목 전체를 쓰지 말고, 제목 속의 요리 이름 부분만 짧게 쓴다.
+			  제목이 "요리 초보도 쉽게 만드는 OO"이면 "OO"만 쓴다.
+			- "초간단", "황금레시피", "추천", "반찬"처럼 요리 이름이 아닌 말은 빼고 쓴다.
 			- 같은 요리는 한 번만 쓴다.
 			""";
 
@@ -83,21 +85,34 @@ public class MenuAi {
 	 */
 	public List<String> menus(Long householdId, Long userId, String question, List<SearchResult> results,
 			Predicate<String> knownDish) {
-		Optional<MenuReply> reply = call(AiFeature.MENU, householdId, userId, MENU_PROMPT,
-				"질문: " + question + "\n\n" + context(results), menuSchema(), MENU_MAX_TOKENS, MenuReply.class);
+		Optional<String> reply = call(AiFeature.MENU, householdId, userId, MENU_PROMPT,
+				"질문: " + question + "\n\n" + context(results), menuSchema(), MENU_MAX_TOKENS);
 		if (reply.isEmpty()) {
 			return List.of();
 		}
-		List<String> menus = validMenus(reply.get().menus(), results, knownDish);
-		// 어떤 이름이 왜 빠졌는지 보려고 남긴다 (질문과 메뉴 이름만, 개인 정보 없음)
-		log.info("메뉴 후보: AI {} → 통과 {}", reply.get().menus(), menus);
+		List<String> names = menuNames(reply.get());
+		List<String> menus = validMenus(names, results, knownDish);
+		// 어떤 이름이 왜 빠졌는지 보려고 남긴다 (메뉴 이름뿐, 개인 정보 없음)
+		log.info("메뉴 후보: AI {} → 통과 {}", names, menus);
+		if (names.isEmpty()) {
+			log.info("메뉴 후보를 읽지 못한 AI 응답: {}", reply.get().length() > 300 ? reply.get().substring(0, 300) : reply.get());
+		}
 		return menus;
 	}
 
 	/** 검색 요약을 참고해 쓴 레시피 초안. 규칙 검사는 부르는 쪽이 한다. 실패하면 비어 있음 */
 	public Optional<RecipeDraft> recipe(Long householdId, Long userId, String menuName, List<SearchResult> results) {
 		return call(AiFeature.RECIPE_GEN, householdId, userId, RECIPE_PROMPT,
-				"메뉴: " + menuName + "\n\n" + context(results), recipeSchema(), RECIPE_MAX_TOKENS, RecipeDraft.class);
+				"메뉴: " + menuName + "\n\n" + context(results), recipeSchema(), RECIPE_MAX_TOKENS)
+			.flatMap(text -> {
+				try {
+					return Optional.ofNullable(jsonMapper.readValue(text, RecipeDraft.class));
+				}
+				catch (JacksonException ex) {
+					log.warn("레시피 정리 AI 응답을 JSON으로 읽지 못함: {}", ex.getOriginalMessage());
+					return Optional.empty();
+				}
+			});
 	}
 
 	/**
@@ -128,8 +143,9 @@ public class MenuAi {
 		return menus;
 	}
 
-	private <T> Optional<T> call(AiFeature feature, Long householdId, Long userId, String system, String user,
-			Map<String, Object> schema, int maxTokens, Class<T> type) {
+	/** AI 응답 글. 호출이 실패했거나 비어 있으면 비어 있음 */
+	private Optional<String> call(AiFeature feature, Long householdId, Long userId, String system, String user,
+			Map<String, Object> schema, int maxTokens) {
 		String model = properties.textModel();
 		Prompt prompt = new Prompt(List.of(new SystemMessage(system), new UserMessage(user)),
 				properties.provider().structuredOptions(model, maxTokens, jsonMapper.writeValueAsString(schema)));
@@ -142,16 +158,57 @@ public class MenuAi {
 			return Optional.empty();
 		}
 		String text = response.getResult() == null ? null : response.getResult().getOutput().getText();
-		if (text == null || text.isBlank()) {
-			return Optional.empty();
-		}
+		return text == null || text.isBlank() ? Optional.empty() : Optional.of(stripCodeFence(text));
+	}
+
+	/**
+	 * 응답에서 메뉴 이름을 꺼낸다. 작은 모델은 형식을 조금씩 바꿔 답하므로 너그럽게 읽는다:
+	 * {"menus":["가"]}, ["가"], {"menus":[{"name":"가"}]}, 다른 이름의 배열 칸
+	 */
+	List<String> menuNames(String text) {
+		JsonNode root;
 		try {
-			return Optional.ofNullable(jsonMapper.readValue(text.strip(), type));
+			root = jsonMapper.readTree(text);
 		}
 		catch (JacksonException ex) {
-			log.warn("메뉴 찾기 AI 응답을 JSON으로 읽지 못함 feature={}: {}", feature, ex.getOriginalMessage());
-			return Optional.empty();
+			return List.of();
 		}
+		JsonNode array = root.isArray() ? root : root.path("menus");
+		if (!array.isArray()) {
+			array = root.valueStream().filter(JsonNode::isArray).findFirst().orElse(null);
+		}
+		if (array == null) {
+			return List.of();
+		}
+		List<String> names = new ArrayList<>();
+		for (JsonNode item : array) {
+			JsonNode name = item.isObject() ? firstText(item, "name", "menu", "title", "dish") : item;
+			if (name != null && name.isString() && !name.asString().isBlank()) {
+				names.add(name.asString());
+			}
+		}
+		return names;
+	}
+
+	private static JsonNode firstText(JsonNode object, String... fields) {
+		for (String field : fields) {
+			if (object.path(field).isString()) {
+				return object.get(field);
+			}
+		}
+		return null;
+	}
+
+	static String stripCodeFence(String text) {
+		String trimmed = text.strip();
+		if (trimmed.startsWith("```")) {
+			int firstLineEnd = trimmed.indexOf('\n');
+			int end = trimmed.lastIndexOf("```");
+			if (firstLineEnd > 0 && end > firstLineEnd) {
+				return trimmed.substring(firstLineEnd + 1, end).strip();
+			}
+		}
+		return trimmed;
 	}
 
 	/** 검색 결과를 번호 붙인 줄로. 요약이 길면 자른다 (작은 모델의 문맥을 아끼려고) */
@@ -163,9 +220,6 @@ public class MenuAi {
 			text.append(i + 1).append(". ").append(r.title()).append(" — ").append(description).append('\n');
 		}
 		return text.toString();
-	}
-
-	record MenuReply(List<String> menus) {
 	}
 
 	static Map<String, Object> menuSchema() {

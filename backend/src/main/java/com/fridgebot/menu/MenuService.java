@@ -79,8 +79,9 @@ public class MenuService {
 		// 같은 질문은 하루 동안 검색·AI 없이 답하므로 횟수를 세지 않는다
 		aiGateway.acquireDailyQuota(AiFeature.MENU, userId);
 		List<SearchResult> results = searchNaver(q, MENU_SEARCH_RESULTS);
-		List<String> menus = menuAi.menus(householdId, userId, q, results,
-				name -> findRecipe(householdId, name).isPresent());
+		List<String> menus = withDishesFromOurRecipes(householdId,
+				menuAi.menus(householdId, userId, q, results, name -> findRecipe(householdId, name).isPresent()),
+				results);
 		Cached found = new Cached(menus, links(results));
 		if (!menus.isEmpty()) {
 			writeCache(cacheKey, found);
@@ -119,6 +120,32 @@ public class MenuService {
 		Long recipeId = save(named, links, userId);
 		log.info("메뉴 레시피: AI가 정리해 저장");
 		return new MenuViews.Resolved(name, recipeId, true, links);
+	}
+
+	/**
+	 * AI가 메뉴를 3개보다 적게 골랐으면, 검색 결과에 이름이 그대로 나온 우리 레시피로 채운다 (AI 없이 찾는 길).
+	 * 최대 5개
+	 */
+	private List<String> withDishesFromOurRecipes(Long householdId, List<String> menus, List<SearchResult> results) {
+		if (menus.size() >= 3 || results.isEmpty()) {
+			return menus;
+		}
+		String text = results.stream()
+			.map(r -> r.title() + " " + r.description())
+			.reduce("", (a, b) -> a + " " + b)
+			.replaceAll("\\s+", "");
+		java.util.LinkedHashMap<String, String> merged = new java.util.LinkedHashMap<>();
+		menus.forEach(m -> merged.put(m.replace(" ", ""), m));
+		for (String title : recipes.findTitlesIn(householdId, text, MenuAi.MAX_MENUS)) {
+			if (merged.size() >= MenuAi.MAX_MENUS) {
+				break;
+			}
+			merged.putIfAbsent(title.replace(" ", ""), title);
+		}
+		if (merged.size() > menus.size()) {
+			log.info("메뉴 후보: 검색 결과에 있는 우리 레시피로 채움 {}", merged.values());
+		}
+		return List.copyOf(merged.values());
 	}
 
 	private Long save(RecipeDraft draft, List<MenuViews.Link> links, Long userId) {
