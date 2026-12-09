@@ -5,6 +5,7 @@ import { api, ApiError } from '../api/client'
 import { menuStatusKey, useMenuStatus } from '../api/queries'
 import type { MenuCandidate, MenuSearchResult, RecommendationResult } from '../api/types'
 import { errorMessage } from '../components/errors'
+import { TopBar } from '../components/Layout'
 import { backToChat } from '../chat/backLink'
 import { TofuBubble, UserBubble } from '../chat/Bubbles'
 import { RecommendAnswer } from '../chat/RecommendAnswer'
@@ -77,15 +78,8 @@ export default function MenuChatPage() {
 
   return (
     <div className="mx-auto flex h-dvh max-w-lg flex-col bg-[#f3f3f1]">
-      <header className="shrink-0 px-4 pt-[max(12px,env(safe-area-inset-top))]">
-        <div className="flex items-center gap-2 py-3">
-          <Link to="/" onClick={() => resetMenuChat(queryClient)} aria-label="냉장고로 돌아가기" className="flex size-10 items-center justify-center rounded-xl bg-white ring-1 ring-[#dcdcd8]">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M15 18l-6-6 6-6" />
-            </svg>
-          </Link>
-          <h1 className="text-lg font-bold">메뉴 추천 받기</h1>
-        </div>
+      <header className="shrink-0 px-4 pt-[max(4px,env(safe-area-inset-top))]">
+        <TopBar title="메뉴 추천 받기" onBack={() => resetMenuChat(queryClient)} />
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-3" aria-label="예시 질문">
           <button
             type="button"
