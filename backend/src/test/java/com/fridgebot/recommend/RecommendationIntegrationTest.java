@@ -6,7 +6,6 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.UUID;
 
 import com.fridgebot.common.TimeConfig;
 import com.fridgebot.household.HouseholdService;
@@ -18,6 +17,7 @@ import com.fridgebot.recipe.RecipeRepository;
 import com.fridgebot.support.IntegrationTestSupport;
 import com.fridgebot.support.StubChatModel;
 import com.fridgebot.support.StubEmbeddingModel;
+import com.fridgebot.support.TestTags;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,7 +57,7 @@ class RecommendationIntegrationTest extends IntegrationTestSupport {
 	void setUp() {
 		ai.reset();
 		embedding.reset();
-		tag = UUID.randomUUID().toString().substring(0, 6).replaceAll("[0-9]", "x");
+		tag = TestTags.hangul();
 		owner = newUser("나");
 		householdService.create(owner, "우리 집");
 	}
