@@ -2,9 +2,9 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { useState } from 'react'
 import { api } from './client'
 import type {
-  ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MenuResolved, MenuSearchResult, MonthlySpending, NewItem,
+  AddedFromRecipe, ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MenuResolved, MenuSearchResult, MonthlySpending, NewItem,
   Receipt, ReceiptAccepted,
-  ReceiptConfirmed, RecipeDetail, RecipePage, StorageLocation,
+  ReceiptConfirmed, RecipeDetail, RecipePage, ShoppingItem, ShoppingList, StorageLocation,
 } from './types'
 
 export const keys = {
@@ -17,6 +17,7 @@ export const keys = {
   recipes: (q: string) => ['recipes', q] as const,
   recipe: (id: number) => ['recipe', id] as const,
   savedRecipes: ['recipes-saved'] as const,
+  shopping: ['shopping'] as const,
 }
 
 export function useMe() {
@@ -240,5 +241,49 @@ export function useToggleSaved(id: number) {
       if (context?.before) qc.setQueryData(keys.recipe(id), context.before)
     },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.savedRecipes }),
+  })
+}
+
+/** 장보기 목록 (가구 단위) */
+export function useShoppingList() {
+  return useQuery({ queryKey: keys.shopping, queryFn: () => api<ShoppingList>('GET', '/api/shopping-items') })
+}
+
+/** 장보기가 바뀌면 레시피 화면의 "장보기" 표시도 바뀐다 */
+const afterShoppingChange = (qc: ReturnType<typeof useQueryClient>) =>
+  Promise.all([qc.invalidateQueries({ queryKey: keys.shopping }), qc.invalidateQueries({ queryKey: ['recipe'] })])
+
+/** 레시피에서 냉장고에 없는 재료를 장보기에 담는다 */
+export function useAddFromRecipe(recipeId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<AddedFromRecipe>('POST', `/api/recipes/${recipeId}/cook`),
+    onSuccess: () => afterShoppingChange(qc),
+  })
+}
+
+export function useAddShoppingItem() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (name: string) => api<ShoppingItem>('POST', '/api/shopping-items', { name }),
+    onSuccess: () => afterShoppingChange(qc),
+  })
+}
+
+/** 샀음 체크 / 취소. 체크하면 냉장고에 들어가고, 취소하면 빠진다 (ADR 0013) */
+export function useToggleBought() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ item, bought }: { item: ShoppingItem; bought: boolean }) =>
+      api<ShoppingItem>('POST', `/api/shopping-items/${item.id}/${bought ? 'check' : 'uncheck'}`, { version: item.version }),
+    onSettled: () => Promise.all([afterShoppingChange(qc), qc.invalidateQueries({ queryKey: keys.allItems })]),
+  })
+}
+
+export function useDeleteShoppingItem() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (item: ShoppingItem) => api<void>('DELETE', `/api/shopping-items/${item.id}?version=${item.version}`),
+    onSettled: () => afterShoppingChange(qc),
   })
 }

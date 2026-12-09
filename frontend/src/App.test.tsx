@@ -1141,4 +1141,60 @@ describe('레시피', () => {
     await user.click(again)
     await waitFor(() => expect(saved.has(7)).toBe(false))
   })
+
+  it('레시피의 없는 재료를 장보기에 담고, 장보기에서 체크하면 냉장고에 넣는다', async () => {
+    type Row = { id: number; name: string; amountText: string | null; recipeId: number | null; recipeTitle: string | null; status: 'TODO' | 'BOUGHT'; inventoryItemId: number | null; version: number }
+    let rows: Row[] = []
+    const checked: unknown[] = []
+    const ingredient = (name: string, amountText: string, owned: boolean) => ({
+      section: null, name, amountText, rawText: `${name} ${amountText}`, owned,
+      inShoppingList: rows.some((r) => r.status === 'TODO' && r.name === name),
+    })
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([])),
+      http.get('/api/recipes/9', () =>
+        HttpResponse.json({
+          id: 9, title: '계란감자국', category: '국', source: 'PUBLIC_DB', attribution: null,
+          ingredients: [ingredient('감자', '1개', true), ingredient('계란', '2개', false), ingredient('대파', '1/3대', false)],
+          ingredientCount: 3, ownedCount: 1, steps: ['끓인다.'], sourceUrls: [], saved: false,
+        }),
+      ),
+      http.post('/api/recipes/9/cook', () => {
+        const added: Row[] = [
+          { id: 1, name: '계란', amountText: '2개', recipeId: 9, recipeTitle: '계란감자국', status: 'TODO', inventoryItemId: null, version: 0 },
+          { id: 2, name: '대파', amountText: '1/3대', recipeId: 9, recipeTitle: '계란감자국', status: 'TODO', inventoryItemId: null, version: 0 },
+        ]
+        rows = added
+        return HttpResponse.json({ added, alreadyInList: 0 })
+      }),
+      http.get('/api/shopping-items', () =>
+        HttpResponse.json({ toBuy: rows.filter((r) => r.status === 'TODO'), bought: rows.filter((r) => r.status === 'BOUGHT') }),
+      ),
+      http.post('/api/shopping-items/:id/check', async ({ params, request }) => {
+        checked.push(await request.json())
+        rows = rows.map((r) => (r.id === Number(params.id) ? { ...r, status: 'BOUGHT', inventoryItemId: 50, version: 1 } : r))
+        return HttpResponse.json(rows.find((r) => r.id === Number(params.id)))
+      }),
+    )
+    const user = userEvent.setup()
+    const page = renderApp('/recipes/9')
+
+    await user.click(await within(page.container).findByRole('button', { name: '없는 재료 2개 장보기에 담기' }))
+    expect(await within(page.container).findByText('2개를 장보기 목록에 담았어요')).toBeInTheDocument()
+    // 담은 재료는 "장보기"로 바뀌고, 더 담을 것이 없으면 버튼이 사라진다
+    await waitFor(() => expect(within(page.container).getAllByText('장보기')).toHaveLength(2))
+    expect(within(page.container).queryByRole('button', { name: /장보기에 담기/ })).not.toBeInTheDocument()
+
+    await user.click(within(page.container).getByRole('link', { name: '장보기 목록 보기' }))
+    const toBuy = await within(page.container).findByRole('region', { name: '살 것' })
+    expect(within(toBuy).getAllByRole('link', { name: '계란감자국' })).toHaveLength(2)
+    await user.click(within(toBuy).getByRole('checkbox', { name: '계란 샀음' }))
+
+    const bought = await within(page.container).findByRole('region', { name: '산 것' })
+    expect(within(bought).getByRole('checkbox', { name: '계란 샀음' })).toHaveAttribute('aria-checked', 'true')
+    expect(within(bought).getByText('냉장고에 넣었어요')).toBeInTheDocument()
+    expect(checked).toEqual([{ version: 0 }])
+  })
 })

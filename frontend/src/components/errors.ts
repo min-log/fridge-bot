@@ -16,6 +16,9 @@ const messages: Record<string, string> = {
   RECEIPT_NOT_RETRYABLE: '지금은 다시 읽을 수 없어요.',
   PUSH_NOT_SUBSCRIBED: '알림을 켠 기기가 없어요. 알림을 다시 켜 주세요.',
   INVALID_PUSH_SUBSCRIPTION: '이 브라우저의 알림 정보를 등록하지 못했어요.',
+  BOUGHT_ITEM_USED: '이미 쓰거나 버린 재료라 되돌릴 수 없어요.',
+  SHOPPING_ITEM_ALREADY_BOUGHT: '이미 산 것으로 표시했어요.',
+  SHOPPING_ITEM_EXISTS: '이미 장보기 목록에 있어요.',
   MENU_SEARCH_UNAVAILABLE: '지금은 메뉴를 찾을 수 없어요. 레시피 이름으로 찾아 주세요.',
 }
 

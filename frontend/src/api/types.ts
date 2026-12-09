@@ -172,6 +172,8 @@ export interface RecipeIngredient {
   amountText: string | null
   rawText: string
   owned: boolean
+  /** 장보기 목록에 살 것으로 담겨 있는지 */
+  inShoppingList: boolean
 }
 
 /** GET /api/recipes/{id} */
@@ -215,4 +217,35 @@ export interface MenuResolved {
   recipeId: number | null
   generated: boolean
   links: SearchLink[]
+}
+
+export type ShoppingStatus = 'TODO' | 'BOUGHT'
+
+/** 장보기 항목 */
+export interface ShoppingItem {
+  id: number
+  name: string
+  /** 화면에 보일 양 ("1/6개", "약간"). 없으면 null */
+  amountText: string | null
+  recipeId: number | null
+  /** 레시피에서 담았으면 그 레시피 이름 */
+  recipeTitle: string | null
+  status: ShoppingStatus
+  /** 샀음으로 체크해 만든 재고 */
+  inventoryItemId: number | null
+  version: number
+}
+
+/** GET /api/shopping-items */
+export interface ShoppingList {
+  toBuy: ShoppingItem[]
+  /** 최근에 산 것부터 30개 */
+  bought: ShoppingItem[]
+}
+
+/** POST /api/recipes/{id}/cook */
+export interface AddedFromRecipe {
+  added: ShoppingItem[]
+  /** 이미 살 것으로 담겨 있어 건너뛴 재료 수 */
+  alreadyInList: number
 }

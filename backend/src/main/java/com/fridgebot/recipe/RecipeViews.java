@@ -1,6 +1,9 @@
 package com.fridgebot.recipe;
 
+import java.math.BigDecimal;
 import java.util.List;
+
+import com.fridgebot.inventory.QuantityUnit;
 
 /** 레시피 API 응답 */
 public final class RecipeViews {
@@ -25,8 +28,17 @@ public final class RecipeViews {
 	/**
 	 * @param name 나누지 못한 줄은 null (rawText만 보여 줌)
 	 * @param owned 우리 냉장고에 있는지 (물처럼 늘 있는 것도 true)
+	 * @param inShoppingList 장보기 목록에 살 것으로 담겨 있는지
 	 */
-	public record Ingredient(String section, String name, String amountText, String rawText, boolean owned) {
+	public record Ingredient(String section, String name, String amountText, String rawText, boolean owned,
+			boolean inShoppingList) {
+	}
+
+	/** 장보기에 담을 재료 하나. quantity·unit은 나누지 못했으면 null */
+	public record MissingIngredient(String name, String amountText, BigDecimal quantity, QuantityUnit unit) {
+	}
+
+	public record Missing(Long recipeId, String title, List<MissingIngredient> ingredients) {
 	}
 
 	/**

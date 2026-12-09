@@ -13,7 +13,7 @@ import Tofu, { TofuFace } from './Tofu'
 import { tofuBubble, URGENT_DAYS, type DoorPhase } from './tofuLines'
 import { useFridgeDoor } from './useFridgeDoor'
 
-type Panel = 'shop' | 'settings' | 'chat' | null
+type Panel = 'settings' | 'chat' | null
 
 // 하단 버튼 영역 높이와 바닥 높이. 냉장고·두부·목록 위치를 모두 여기에 맞춘다
 const BAR = '92px'
@@ -80,7 +80,7 @@ export default function FridgePage() {
         <nav className="flex gap-1.5" aria-label="바로가기">
           <IconButton label="재료 담기" onClick={() => navigate('/items/add')} icon={<PlusIcon />} />
           <IconButton label="찜한 레시피" onClick={() => navigate('/recipes/saved')} icon={<HeartIcon />} />
-          <IconButton label="장보기 목록" onClick={() => setPanel('shop')} icon={<CartIcon />} />
+          <IconButton label="장보기 목록" onClick={() => navigate('/shopping')} icon={<CartIcon />} />
           <IconButton label="설정" onClick={() => setPanel('settings')} icon={<GearIcon />} />
         </nav>
       </header>
@@ -203,11 +203,6 @@ export default function FridgePage() {
         )}
       </div>
 
-      {panel === 'shop' && (
-        <Sheet title="장보기 목록" onClose={close}>
-          <ComingSoon lines={['레시피에 모자란 재료를 담아요', '체크하면 냉장고에 바로 들어가요']} />
-        </Sheet>
-      )}
       {panel === 'chat' && (
         <Sheet title="오늘 뭐 해먹지?" subtitle={`냉장고 재료 ${all.length}개를 보고 골라 줘요`} icon={<TofuFace />} onClose={close}>
           <ComingSoon lines={['두부에게 편하게 물어보면 메뉴를 골라 줘요', '예: "두부로 10분 안에 되는 거"']} />
