@@ -31,6 +31,9 @@ cd frontend && npm ci && npm test # 화면 테스트 (Vitest, MSW)
 앱 실행:
 
 1. `.env.example`을 `.env`로 복사해 JWT·소셜 로그인·Claude API(`ANTHROPIC_API_KEY`, `AI_RECEIPT_MODEL`, `AI_MONTHLY_BUDGET_USD`)·영수증 저장 폴더(`RECEIPT_UPLOAD_DIR`) 값을 채운다. DB·Redis 줄은 주석으로 둔다 (Testcontainers가 채움).
+   - `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`: 유통기한 알림(Web Push)을 보내는 서버임을 증명하는 키 한 쌍. 발급받는 것이 아니라 `cd backend && ./gradlew vapidKeys`로 만든 두 줄을 붙여 넣는다. 없거나 짝이 맞지 않으면 앱이 뜨지 않는다. 한 번 정하면 바꾸지 않는다 (바꾸면 켜 둔 알림 구독이 모두 무효가 됨) ([ADR 0021](docs/adr/0021-유통기한-알림은-하루-한-번-묶어서-Web-Push는-직접-구현.md))
+   - 로그인에 쓰지 않는 소셜 로그인 쪽과 영수증 인식을 안 쓸 때의 `ANTHROPIC_API_KEY`는 아무 값(예: `dummy`)이어도 앱은 뜬다
+   - `FOODSAFETY_API_KEY`는 레시피 적재 명령(`./gradlew bootTestRun --args=--import-recipes`)에만 필요하다
 2. 구글·카카오 개발자 콘솔에 로그인 콜백 주소를 등록한다: `http://localhost:5173/login/oauth2/code/google`, `http://localhost:5173/login/oauth2/code/kakao`
    - 카카오: `KAKAO_CLIENT_ID`는 [앱 키]의 REST API 키(앱 ID 숫자가 아님), `KAKAO_CLIENT_SECRET`은 [보안]의 Client Secret(활성화). [카카오 로그인]을 켜고 [동의항목]에서 닉네임을 설정한다. 빠지면 KOE101(앱 키), KOE205(동의항목) 오류가 난다.
 3. 백엔드와 프론트를 각각 실행하고 `http://localhost:5173`을 연다. 프론트 개발 서버가 `/api`, `/oauth2`, `/login/oauth2`를 백엔드(8080)로 넘긴다 ([ADR 0014](docs/adr/0014-프론트는-같은-출처로-토큰은-메모리에.md)).

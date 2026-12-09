@@ -861,3 +861,88 @@ describe('유통기한 알림', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
   })
 })
+
+describe('레시피', () => {
+  const summary = (id: number, title: string, ownedCount = 1) => ({
+    id, title, category: '반찬', source: 'PUBLIC_DB', ingredientCount: 3, ownedCount,
+  })
+
+  it('홈에서 레시피를 찾아 열면 재료마다 냉장고에 있는지와 만드는 법, 출처를 보여 준다', async () => {
+    const queries: (string | null)[] = []
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([])),
+      http.get('/api/recipes', ({ request }) => {
+        const q = new URL(request.url).searchParams.get('q')
+        queries.push(q)
+        return HttpResponse.json({ items: q ? [summary(7, '두부조림', 2)] : [summary(1, '계란말이')], hasNext: false })
+      }),
+      http.get('/api/recipes/7', () =>
+        HttpResponse.json({
+          id: 7,
+          title: '두부조림',
+          category: '반찬',
+          source: 'PUBLIC_DB',
+          attribution: '식품의약품안전처 조리식품의 레시피 DB',
+          ingredients: [
+            { section: null, name: '두부', amountText: '300g', rawText: '두부 300g(1모)', owned: true },
+            { section: null, name: '대파', amountText: '10g', rawText: '대파 10g', owned: false },
+            { section: '양념장', name: '진간장', amountText: '2큰술', rawText: '진간장 2큰술', owned: true },
+            { section: '양념장', name: null, amountText: null, rawText: '200g', owned: false },
+          ],
+          ingredientCount: 3,
+          ownedCount: 2,
+          steps: ['두부를 도톰하게 썬다.', '양념장을 끼얹어 조린다.'],
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderApp('/')
+
+    await user.click(await screen.findByRole('button', { name: /메뉴 추천 받기/ }))
+    await user.click(await screen.findByRole('link', { name: '레시피 찾아보기' }))
+    expect(await screen.findByRole('link', { name: /계란말이/ })).toBeInTheDocument()
+
+    await user.type(screen.getByRole('searchbox', { name: '레시피 이름' }), '두부')
+    await user.click(screen.getByRole('button', { name: '찾기' }))
+    const row = await screen.findByRole('link', { name: /두부조림/ })
+    expect(row).toHaveTextContent('재료 3개 중 2개 있어요')
+    expect(queries).toContain('두부')
+
+    await user.click(row)
+
+    const ingredients = await screen.findByRole('region', { name: '재료' })
+    expect(within(ingredients).getByText('3개 중 2개 있어요')).toBeInTheDocument()
+    const rows = within(ingredients).getAllByRole('listitem')
+    expect(rows.map((r) => r.textContent)).toEqual(['두부300g있음', '대파10g없음', '진간장2큰술있음', '200g'])
+    expect(within(ingredients).getByRole('heading', { name: '양념장' })).toBeInTheDocument()
+    const steps = within(screen.getByRole('region', { name: '만드는 법' })).getAllByRole('listitem')
+    expect(steps.map((s) => s.textContent)).toEqual(['1두부를 도톰하게 썬다.', '2양념장을 끼얹어 조린다.'])
+    expect(screen.getByText('출처: 식품의약품안전처 조리식품의 레시피 DB')).toBeInTheDocument()
+  })
+
+  it('결과가 많으면 더 보기로 다음 20개를 불러오고, 없으면 없다고 알려 준다', async () => {
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/recipes', ({ request }) => {
+        const url = new URL(request.url)
+        if (url.searchParams.get('q') === '없는요리') return HttpResponse.json({ items: [], hasNext: false })
+        return url.searchParams.get('page') === '0'
+          ? HttpResponse.json({ items: [summary(1, '김치찌개')], hasNext: true })
+          : HttpResponse.json({ items: [summary(2, '된장찌개')], hasNext: false })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/recipes')
+
+    expect(await screen.findByRole('link', { name: /김치찌개/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '더 보기' }))
+    expect(await screen.findByRole('link', { name: /된장찌개/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '더 보기' })).not.toBeInTheDocument()
+
+    await user.type(screen.getByRole('searchbox', { name: '레시피 이름' }), '없는요리{Enter}')
+    expect(await screen.findByText("'없는요리' 레시피가 없어요")).toBeInTheDocument()
+  })
+})

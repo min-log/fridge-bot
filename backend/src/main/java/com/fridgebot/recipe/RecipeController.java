@@ -1,0 +1,37 @@
+package com.fridgebot.recipe;
+
+import com.fridgebot.auth.CurrentUserId;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
+import lombok.RequiredArgsConstructor;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/recipes")
+@RequiredArgsConstructor
+@Validated
+public class RecipeController {
+
+	private final RecipeService recipeService;
+
+	/** 이름으로 찾기 (20개씩). 재료 중 몇 개가 냉장고에 있는지 함께 */
+	@GetMapping
+	public RecipeViews.Page search(@CurrentUserId Long userId,
+			@RequestParam(defaultValue = "") @Size(max = 50) String q,
+			@RequestParam(defaultValue = "0") @Min(0) @Max(1000) int page) {
+		return recipeService.search(userId, q, page);
+	}
+
+	/** 재료(냉장고에 있는지 포함)와 조리 단계 */
+	@GetMapping("/{id}")
+	public RecipeViews.Detail get(@CurrentUserId Long userId, @PathVariable Long id) {
+		return recipeService.get(userId, id);
+	}
+
+}

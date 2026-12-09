@@ -206,6 +206,7 @@ export default function FridgePage() {
       {panel === 'saved' && (
         <Sheet title="찜한 레시피" onClose={close}>
           <ComingSoon lines={['마음에 드는 레시피를 찜해 두고 모아 봐요', '지금 냉장고로 만들 수 있는 것부터 보여 줘요']} />
+          <RecipesLink />
         </Sheet>
       )}
       {panel === 'shop' && (
@@ -216,6 +217,7 @@ export default function FridgePage() {
       {panel === 'recommend' && (
         <Sheet title="메뉴 추천 받기" subtitle="저녁 · 파티 · 간단한 메뉴 · 안주" onClose={close}>
           <ComingSoon lines={['상황을 고르면 메뉴를 추천해요', '냉장고 재료를 많이 쓰는 메뉴부터 보여 줘요']} />
+          <RecipesLink />
         </Sheet>
       )}
       {panel === 'chat' && (
@@ -225,6 +227,15 @@ export default function FridgePage() {
       )}
       {panel === 'settings' && <SettingsSheet onClose={close} />}
     </div>
+  )
+}
+
+/** 추천·찜이 생기기 전까지 레시피를 이름으로 찾아보는 길 */
+function RecipesLink() {
+  return (
+    <Link to="/recipes" className="mt-3 flex h-12 items-center justify-center rounded-xl bg-[#111111] font-semibold text-white">
+      레시피 찾아보기
+    </Link>
   )
 }
 

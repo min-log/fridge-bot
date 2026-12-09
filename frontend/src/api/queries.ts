@@ -1,8 +1,8 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from './client'
 import type {
   ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MonthlySpending, NewItem, Receipt, ReceiptAccepted,
-  ReceiptConfirmed, StorageLocation,
+  ReceiptConfirmed, RecipeDetail, RecipePage, StorageLocation,
 } from './types'
 
 export const keys = {
@@ -12,6 +12,8 @@ export const keys = {
   allItems: ['items'] as const,
   receipt: (id: number) => ['receipt', id] as const,
   spending: (month: string) => ['spending', month] as const,
+  recipes: (q: string) => ['recipes', q] as const,
+  recipe: (id: number) => ['recipe', id] as const,
 }
 
 export function useMe() {
@@ -144,5 +146,23 @@ export function useRetryReceipt(id: number) {
   return useMutation({
     mutationFn: () => api<ReceiptAccepted>('POST', `/api/receipts/${id}/retry`),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.receipt(id) }),
+  })
+}
+
+/** 레시피 이름으로 찾기. 20개씩 더 불러온다. 냉장고가 바뀌면 있는 재료 수가 달라지므로 재고와 함께 새로 읽는다 */
+export function useRecipes(q: string) {
+  return useInfiniteQuery({
+    queryKey: keys.recipes(q),
+    queryFn: ({ pageParam }) => api<RecipePage>('GET', `/api/recipes?q=${encodeURIComponent(q)}&page=${pageParam}`),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => (last.hasNext ? pages.length : undefined),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useRecipe(id: number) {
+  return useQuery({
+    queryKey: keys.recipe(id),
+    queryFn: () => api<RecipeDetail>('GET', `/api/recipes/${id}`),
   })
 }
