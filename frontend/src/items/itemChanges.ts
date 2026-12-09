@@ -26,3 +26,10 @@ export function itemChanges(item: InventoryItem, draft: ItemDraft, estimate: str
   if (!draft.expiresOn && !item.expiresOnEstimated && estimate && estimate !== item.expiresOn) changes.expiresOn = estimate
   return changes
 }
+
+/** 돌아온 재고마다 이번 요청에서 담은 양. 서버는 이름·분류·단위·보관 위치·유통기한이 같으면 한 재고로 합친다 */
+export function addedQuantities(created: InventoryItem[], requests: NewItem[]): Record<number, number> {
+  const same = (item: InventoryItem, r: NewItem) =>
+    r.name.trim() === item.name && r.category === item.category && r.unit === item.unit && r.location === item.location && (!r.expiresOn || r.expiresOn === item.expiresOn)
+  return Object.fromEntries(created.map((item) => [item.id, requests.filter((r) => same(item, r)).reduce((sum, r) => sum + r.quantity, 0)]))
+}

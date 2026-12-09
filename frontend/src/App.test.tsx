@@ -570,6 +570,7 @@ describe('재료 담기', () => {
     await user.upload(within(dialog).getByLabelText('앨범에서 고르기'), new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' }))
 
     expect(await screen.findByText('두부가 영수증을 읽고 있어요')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: '영수증 읽는 중' })).toBeInTheDocument()
     const list = await screen.findByRole('list', { name: '읽은 품목' }, { timeout: 4000 })
     expect(within(list).getAllByRole('listitem')).toHaveLength(3)
     // 처음에는 모두 체크. AI가 식품이 아니라고 본 품목은 표시만 한다
@@ -599,7 +600,7 @@ describe('재료 담기', () => {
     expect(await screen.findByRole('list', { name: '읽은 품목' })).toBeInTheDocument()
   })
 
-  it('읽은 재료를 담기 목록으로 가져와 고친 뒤 확정한다', async () => {
+  it('체크한 재료를 바로 냉장고에 넣고 지출로 확정한 뒤 담은 화면에서 고칠 수 있다', async () => {
     let confirmBody: unknown = null
     server.use(
       ...base(),
@@ -608,38 +609,30 @@ describe('재료 담기', () => {
         confirmBody = await request.json()
         return HttpResponse.json({
           receipt: receipt({ status: 'CONFIRMED', confirmedAt: '2026-12-03T10:00:00Z' }),
-          items: [item({ id: 31, name: '우유', category: 'DAIRY', quantity: 3, purchasedOn: '2026-12-01', expiresOn: '2026-12-08', expiresOnEstimated: true })],
+          items: [
+            item({ id: 30, name: '두부', category: 'TOFU_BEAN', quantity: 1, purchasedOn: '2026-12-01', expiresOn: '2026-12-06', expiresOnEstimated: true }),
+            item({ id: 31, name: '우유', category: 'DAIRY', quantity: 2, purchasedOn: '2026-12-01', expiresOn: '2026-12-08', expiresOnEstimated: true }),
+          ],
         })
       }),
     )
     const user = userEvent.setup()
     renderApp('/receipts/7')
 
-    // 체크를 풀면 버튼 개수와 넘기는 재료에서 빠진다
+    // 체크를 풀면 버튼 개수와 넣는 재료에서 빠진다
     await user.click(await screen.findByRole('checkbox', { name: '종량제봉투 냉장고에 넣기' }))
     expect(screen.getByRole('checkbox', { name: '종량제봉투 냉장고에 넣기' })).not.toBeChecked()
     await user.click(screen.getByRole('button', { name: '재료 2개 냉장고에 넣기' }))
 
-    const section = await screen.findByRole('region', { name: '영수증에서 읽은 재료 · 동네마트' })
-    expect(within(section).getByRole('button', { name: '두부 담기' })).toHaveAttribute('aria-pressed', 'true')
-    expect(within(section).getByText('냉장 · 2개')).toBeInTheDocument()
-    expect(within(section).queryByText('종량제봉투')).not.toBeInTheDocument()
-    // 영수증에서 넘어오면 읽은 재료만 보여 준다 (자주 담는 재료의 두부가 또 '담음'으로 보이지 않게)
-    expect(screen.queryByText('자주 담는 재료')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: '두부 담기' })).toHaveLength(1)
-
-    // 두부는 빼고, 우유는 시트에서 양을 고친다
-    await user.click(within(section).getByRole('button', { name: '두부 담기' }))
-    await user.click(within(section).getByRole('button', { name: '우유 자세히 정하기' }))
-    const sheet = await screen.findByRole('dialog', { name: '우유' })
-    await user.click(within(sheet).getByRole('button', { name: '양 늘리기' }))
-    await user.click(within(sheet).getByRole('button', { name: '바꾸기' }))
-    await user.click(screen.getByRole('button', { name: '1개 담기' }))
-
-    expect(await screen.findByRole('heading', { name: '냉장고에 1개 쏙 넣었어요' })).toBeInTheDocument()
+    // 담기 화면을 거치지 않고 바로 담은 화면으로 가서, 줄마다 보관 위치·양·유통기한을 고칠 수 있다
+    expect(await screen.findByRole('heading', { name: '냉장고에 2개 쏙 넣었어요' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '우유 수정' })).toBeInTheDocument()
     expect(confirmBody).toEqual({
       version: 3,
-      items: [{ name: '우유', category: 'DAIRY', unit: 'PIECE', location: 'FRIDGE', quantity: 3 }],
+      items: [
+        { name: '두부', category: 'TOFU_BEAN', unit: 'PIECE', location: 'FRIDGE', quantity: 1 },
+        { name: '우유', category: 'DAIRY', unit: 'PIECE', location: 'FRIDGE', quantity: 2 },
+      ],
     })
   })
 
