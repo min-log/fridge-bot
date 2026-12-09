@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import com.fridgebot.ai.AiCallException;
 import com.fridgebot.ai.AiFeature;
@@ -37,13 +38,21 @@ public class MenuAi {
 
 	static final int MAX_MENUS = 5;
 
-	static final int MAX_MENU_NAME = 20;
+	static final int MAX_MENU_NAME = 15;
+
+	/** 요리 이름에 들어가면 블로그 제목·꾸밈말로 보는 말 */
+	static final List<String> NOT_DISH_WORDS = List.of("레시피", "추천", "만드는", "만들기", "초보", "쉽게", "쉬운", "간단", "초간단", "황금",
+			"걱정", "메뉴", "음식", "방법", "준비", "상차림", "모음", "베스트", "꿀팁", "완성");
+
+	/** 요리 이름은 띄어쓰기로 세 덩어리까지 (예: 돼지고기 김치 찌개) */
+	static final int MAX_MENU_WORDS = 3;
 
 	static final String MENU_PROMPT = """
 			너는 요리 메뉴 이름을 고르는 도우미다. 사용자의 질문과 네이버 블로그 검색 결과(제목·요약)를 받는다.
-			검색 결과에 나온 요리 중 질문에 맞는 것을 3~5개 골라 이름만 쓴다.
-			- 검색 결과에 실제로 적힌 요리 이름만 쓴다. 지어내지 않는다.
-			- 요리 이름만 쓴다. 가게 이름, 블로그 제목, "초간단"·"황금레시피" 같은 꾸밈말, 재료 하나만 있는 이름은 쓰지 않는다.
+			검색 결과에 나온 요리 중 질문에 맞는 것을 3~5개 골라 요리 이름만 쓴다.
+			- 블로그 제목을 그대로 쓰지 말고, 그 안의 요리 이름만 짧게 쓴다.
+			  예: "요리 초보도 쉽게 만드는 고구마 맛탕" → "고구마 맛탕", "손님초대 2시간 전 완성한 문어 파피요트·동파육" → "문어 파피요트", "동파육"
+			- "초간단", "황금레시피", "집들이 음식", "반찬"처럼 요리 이름이 아닌 말은 쓰지 않는다.
 			- 같은 요리는 한 번만 쓴다.
 			""";
 
@@ -52,7 +61,9 @@ public class MenuAi {
 			검색 결과를 참고하되 문장을 그대로 옮기지 말고 2인분 레시피를 새로 쓴다.
 			- title: 메뉴 이름. 꾸밈말 없이.
 			- ingredients: 재료마다 name(재료 이름)과 amount(양. 예: 200g, 1큰술, 2개, 약간)를 나눠 쓴다.
-			- steps: 한 단계에 한 가지 일, 3~10단계. 번호는 붙이지 않는다.
+			- steps: 친구에게 알려 주듯 부드러운 말투(~해요, ~주세요)로 쓴다. 한 단계에 한 가지 일, 4~8단계.
+			  번호는 붙이지 않고, 같은 단계를 되풀이하지 않는다.
+			  예: "오징어는 한입 크기로 썰어 주세요.", "달군 팬에 기름을 두르고 반죽을 얇게 펴서 앞뒤로 노릇하게 부쳐요."
 			- 고기·해산물·달걀은 충분히 익히는 단계를 꼭 넣는다.
 			""";
 
@@ -70,10 +81,17 @@ public class MenuAi {
 	 * 질문에 맞는 메뉴 이름. 검색 결과에 근거가 없는 이름, 너무 긴 이름, 겹치는 이름은 뺀다.
 	 * AI 호출·응답이 실패하면 빈 목록
 	 */
-	public List<String> menus(Long householdId, Long userId, String question, List<SearchResult> results) {
+	public List<String> menus(Long householdId, Long userId, String question, List<SearchResult> results,
+			Predicate<String> knownDish) {
 		Optional<MenuReply> reply = call(AiFeature.MENU, householdId, userId, MENU_PROMPT,
 				"질문: " + question + "\n\n" + context(results), menuSchema(), MENU_MAX_TOKENS, MenuReply.class);
-		return reply.map(r -> validMenus(r.menus(), results)).orElse(List.of());
+		if (reply.isEmpty()) {
+			return List.of();
+		}
+		List<String> menus = validMenus(reply.get().menus(), results, knownDish);
+		// 어떤 이름이 왜 빠졌는지 보려고 남긴다 (질문과 메뉴 이름만, 개인 정보 없음)
+		log.info("메뉴 후보: AI {} → 통과 {}", reply.get().menus(), menus);
+		return menus;
 	}
 
 	/** 검색 요약을 참고해 쓴 레시피 초안. 규칙 검사는 부르는 쪽이 한다. 실패하면 비어 있음 */
@@ -82,7 +100,11 @@ public class MenuAi {
 				"메뉴: " + menuName + "\n\n" + context(results), recipeSchema(), RECIPE_MAX_TOKENS, RecipeDraft.class);
 	}
 
-	static List<String> validMenus(List<String> names, List<SearchResult> results) {
+	/**
+	 * 요리 이름으로 볼 수 있는 것만 남긴다. 근거: 검색 결과에 나왔거나 우리 레시피 DB에 있는 이름
+	 * (작은 모델은 검색 결과에 없는 흔한 요리를 대기도 한다. DB에 있으면 실제 요리다)
+	 */
+	static List<String> validMenus(List<String> names, List<SearchResult> results, Predicate<String> knownDish) {
 		if (names == null) {
 			return List.of();
 		}
@@ -93,7 +115,9 @@ public class MenuAi {
 		for (String name : names) {
 			String clean = name == null ? "" : name.strip().replaceAll("\\s+", " ");
 			String key = RecipeNames.normalize(clean);
-			if (key.length() < 2 || clean.length() > MAX_MENU_NAME || !evidence.contains(key) || !seen.add(key)) {
+			boolean dishLike = key.length() >= 2 && clean.length() <= MAX_MENU_NAME
+					&& clean.split(" ").length <= MAX_MENU_WORDS && NOT_DISH_WORDS.stream().noneMatch(key::contains);
+			if (!dishLike || !(evidence.contains(key) || knownDish.test(clean)) || !seen.add(key)) {
 				continue;
 			}
 			menus.add(clean);

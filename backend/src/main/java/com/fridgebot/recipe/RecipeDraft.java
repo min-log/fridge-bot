@@ -1,8 +1,10 @@
 package com.fridgebot.recipe;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * AI가 정리한 레시피 초안 (설계 2.8, ADR 0012). 저장하기 전에 코드 규칙으로 검사한다.
@@ -32,7 +34,29 @@ public record RecipeDraft(String title, List<Ingredient> ingredients, List<Strin
 	/** 익히지 않아도 되는 가공품 (이름이 위 단어를 품고 있어도 빼고 본다) */
 	static final Set<String> PROCESSED = Set.of("굴소스", "참치액", "멸치액젓", "새우젓", "까나리액젓", "다시다", "치킨스톡", "소고기다시다");
 
+	/** 단계 앞 번호 ("1. ", "2) ", "3 . ") */
+	private static final Pattern STEP_NUMBER = Pattern.compile("^\\s*\\d+\\s*[.)]\\s*");
+
 	public record Ingredient(String name, String amount) {
+	}
+
+	/**
+	 * 작은 모델이 자주 하는 실수를 고친 초안: 단계 앞 번호를 떼고(화면이 번호를 붙인다),
+	 * 같은 단계가 되풀이되면 처음 것만 남긴다. 고친 뒤에도 규칙은 그대로 검사한다
+	 */
+	public RecipeDraft tidy() {
+		if (steps == null) {
+			return this;
+		}
+		Set<String> seen = new LinkedHashSet<>();
+		List<String> clean = new ArrayList<>();
+		for (String step : steps) {
+			String text = step == null ? "" : STEP_NUMBER.matcher(step).replaceFirst("").strip();
+			if (!text.isEmpty() && seen.add(RecipeNames.normalize(text))) {
+				clean.add(text);
+			}
+		}
+		return new RecipeDraft(title, ingredients, clean);
 	}
 
 	/** 규칙에 어긋난 점. 비어 있으면 저장해도 된다 */

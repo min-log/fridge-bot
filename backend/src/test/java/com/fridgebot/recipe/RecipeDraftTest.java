@@ -40,6 +40,15 @@ class RecipeDraftTest {
 	}
 
 	@Test
+	void tidyRemovesStepNumbersAndRepeatedSteps() {
+		RecipeDraft draft = draft(List.of(new Ingredient("오징어", "1마리")),
+				List.of("1. 오징어를 썰어요.", "2) 반죽에 넣어요.", "3. 팬에 부쳐요.", "4. 오징어를 썰어요.", "5 . 팬에  부쳐요.", " "));
+
+		assertThat(draft.tidy().steps()).containsExactly("오징어를 썰어요.", "반죽에 넣어요.", "팬에 부쳐요.");
+		assertThat(draft.tidy().problems()).isEmpty();
+	}
+
+	@Test
 	void rejectsEmptyOrOversizedParts() {
 		assertThat(draft(List.of(), List.of("하나", "둘")).problems()).contains("재료는 1~30개");
 		assertThat(draft(List.of(new Ingredient("두부", "1모")), List.of("한 단계만")).problems())

@@ -79,7 +79,8 @@ public class MenuService {
 		// 같은 질문은 하루 동안 검색·AI 없이 답하므로 횟수를 세지 않는다
 		aiGateway.acquireDailyQuota(AiFeature.MENU, userId);
 		List<SearchResult> results = searchNaver(q, MENU_SEARCH_RESULTS);
-		List<String> menus = menuAi.menus(householdId, userId, q, results);
+		List<String> menus = menuAi.menus(householdId, userId, q, results,
+				name -> findRecipe(householdId, name).isPresent());
 		Cached found = new Cached(menus, links(results));
 		if (!menus.isEmpty()) {
 			writeCache(cacheKey, found);
@@ -109,7 +110,7 @@ public class MenuService {
 			return new MenuViews.Resolved(name, null, false, links);
 		}
 		// 제목은 고른 메뉴 이름으로 둔다 (다음에 같은 메뉴를 고르면 DB에서 바로 찾게)
-		RecipeDraft named = new RecipeDraft(name, draft.get().ingredients(), draft.get().steps());
+		RecipeDraft named = new RecipeDraft(name, draft.get().ingredients(), draft.get().steps()).tidy();
 		List<String> problems = named.problems();
 		if (!problems.isEmpty()) {
 			log.info("메뉴 레시피: 규칙 검사 실패 {} → 링크만", problems);

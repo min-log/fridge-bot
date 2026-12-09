@@ -124,7 +124,7 @@ class MenuIntegrationTest extends IntegrationTestSupport {
 		naver.thenReturn(List.of(result(menu + " 황금레시피", "고추장 양념에 볶아요")));
 		ai.thenReturn("""
 				{"title":"초간단 %s","ingredients":[{"name":"돼지고기 앞다리살","amount":"300g"},{"name":"고추장","amount":"2큰술"}],
-				 "steps":["고기에 양념을 버무린다.","팬에 넣고 센 불에 볶는다."]}""".formatted(menu));
+				 "steps":["1. 고기에 양념을 버무려요.","2. 팬에 넣고 센 불에 볶아요.","3. 고기에 양념을 버무려요."]}""".formatted(menu));
 
 		MvcTestResult resolved = post("/api/menus/resolve", "{\"menuName\":\"" + menu + "\"}");
 
@@ -139,6 +139,9 @@ class MenuIntegrationTest extends IntegrationTestSupport {
 		assertThat(detail).bodyJson().extractingPath("$.source").isEqualTo("GENERATED");
 		assertThat(detail).bodyJson().extractingPath("$.sourceUrls[0]").isEqualTo("https://blog.example/1");
 		assertThat(detail).bodyJson().extractingPath("$.ingredients[0].amountText").isEqualTo("300g");
+		assertThat(detail).bodyJson().extractingPath("$.steps").asArray()
+			.as("번호를 떼고 되풀이한 단계는 뺀다")
+			.containsExactly("고기에 양념을 버무려요.", "팬에 넣고 센 불에 볶아요.");
 
 		// 다음부터는 DB에서 바로
 		MvcTestResult again = post("/api/menus/resolve", "{\"menuName\":\"" + menu + "\"}");
