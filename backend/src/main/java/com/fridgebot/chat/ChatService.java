@@ -1,0 +1,111 @@
+package com.fridgebot.chat;
+
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.format.TextStyle;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+import com.fridgebot.ai.AiCallException;
+import com.fridgebot.ai.AiFeature;
+import com.fridgebot.ai.AiGateway;
+import com.fridgebot.ai.AiProperties;
+import com.fridgebot.ai.AiRequest;
+import com.fridgebot.common.TimeConfig;
+import com.fridgebot.household.HouseholdService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.model.tool.ToolExecutionResult;
+import org.springframework.stereotype.Service;
+
+/**
+ * 대화형 질의 (설계 2.5, 6.2). 모델이 도구를 고르면 서버가 실행해 결과를 돌려주고, 글로 답할 때까지 되풀이한다.
+ * 모델 호출은 모두 AiGateway를 거친다 (호출마다 기록·재시도·비용 상한). 하루 제한은 질문 하나에 한 번 센다
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ChatService {
+
+	/** 도구 5번 + 마지막 답. 그래도 도구만 부르면 답할 수 없다고 한다 */
+	static final int MAX_MODEL_CALLS = ChatContext.MAX_TOOL_CALLS + 2;
+
+	static final int MAX_TOKENS = 800;
+
+	static final String FALLBACK = "지금은 답변할 수 없어요. 냉장고 화면에서 재고를, 식비 화면에서 지출을 확인해 주세요.";
+
+	private final HouseholdService householdService;
+
+	private final AiGateway gateway;
+
+	private final AiProperties properties;
+
+	private final ChatTools tools;
+
+	private final ToolCallingManager toolCallingManager;
+
+	private final ChatHistory history;
+
+	private final Clock clock;
+
+	public ChatViews.Answer answer(Long userId, String conversationId, String question) {
+		Long householdId = householdService.requireHouseholdId(userId);
+		gateway.acquireDailyQuota(AiFeature.CHAT, userId);
+		ChatContext context = new ChatContext(householdId, TimeConfig.today(clock));
+		String model = properties.textModel();
+		ChatOptions options = properties.provider()
+			.toolOptions(model, MAX_TOKENS, tools.callbacks(), Map.of(ChatContext.KEY, context));
+		List<Message> messages = new ArrayList<>();
+		messages.add(new SystemMessage(system(context.today())));
+		messages.addAll(history.messages(userId, conversationId));
+		messages.add(new UserMessage(question));
+		Prompt prompt = new Prompt(messages, options);
+		try {
+			for (int call = 0; call < MAX_MODEL_CALLS; call++) {
+				ChatResponse response = gateway.call(new AiRequest(AiFeature.CHAT, householdId, userId, model, prompt));
+				if (!response.hasToolCalls()) {
+					String text = response.getResult() == null ? null : response.getResult().getOutput().getText();
+					if (text == null || text.isBlank()) {
+						break;
+					}
+					history.append(userId, conversationId, question, text.strip());
+					return new ChatViews.Answer(text.strip(), context.actions(), "AI");
+				}
+				ToolExecutionResult result = toolCallingManager.executeToolCalls(prompt, response);
+				prompt = new Prompt(result.conversationHistory(), options);
+			}
+			log.warn("대화 답을 받지 못함 toolCalls={}", context.toolCalls());
+		}
+		catch (AiCallException ex) {
+			log.warn("대화 AI 호출 실패 code={}", ex.getCode());
+		}
+		catch (RuntimeException ex) {
+			log.warn("대화 도구 실행 실패", ex);
+		}
+		return new ChatViews.Answer(FALLBACK, List.of(), "FALLBACK");
+	}
+
+	static String system(LocalDate today) {
+		String weekday = today.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN);
+		return """
+				너는 '냉큼 먹자' 앱에서 우리 집 냉장고를 같이 보는 두부야. 오늘은 %s(%s)이야.
+				냉장고 재고·유통기한·식비 질문에는 꼭 도구로 확인한 사실로만 답해. 수량·날짜·금액을 지어내지 마.
+				- 재료가 있는지, 얼마나 남았는지: searchInventory
+				- 먼저 먹을 것, 버려야 할 것: listExpiringItems (daysLeft가 음수면 유통기한이 지났어)
+				- 식비: getSpendingSummary. "이번 달"은 이달 1일부터 오늘까지, "이번 주"는 이번 월요일부터 오늘까지
+				- 사용자가 무엇을 먹었다·썼다고 하면 suggestConsume. 재고는 바로 바뀌지 않고, 아래 버튼을 눌러야 반영된다고 말해
+				- 메뉴·레시피를 골라 달라고 하면 화면 위의 "냉장고 재료로 추천"을 눌러 보라고 안내해
+				- 냉장고·식비와 상관없는 질문에는 할 수 있는 일을 짧게 알려 줘
+				답은 세 문장 안팎의 친근한 존댓말(~해요)로. 표·제목·굵은 글씨 없이 쓰고, 금액은 "12,300원"처럼 써.""".formatted(today, weekday);
+	}
+
+}

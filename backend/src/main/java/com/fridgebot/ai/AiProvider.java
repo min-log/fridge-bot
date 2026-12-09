@@ -1,10 +1,13 @@
 package com.fridgebot.ai;
 
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
 
 import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
+import org.springframework.ai.tool.ToolCallback;
 
 /**
  * AI를 어디서 부를지 (AI_CHAT_PROVIDER, ADR 0023).
@@ -17,6 +20,17 @@ public enum AiProvider {
 		@Override
 		public ChatOptions structuredOptions(String model, int maxTokens, String outputSchema) {
 			return AnthropicChatOptions.builder().model(model).maxTokens(maxTokens).outputSchema(outputSchema).build();
+		}
+
+		@Override
+		public ChatOptions toolOptions(String model, int maxTokens, List<ToolCallback> tools,
+				Map<String, Object> toolContext) {
+			return AnthropicChatOptions.builder()
+				.model(model)
+				.maxTokens(maxTokens)
+				.toolCallbacks(tools)
+				.toolContext(toolContext)
+				.build();
 		}
 
 		@Override
@@ -50,6 +64,20 @@ public enum AiProvider {
 		}
 
 		@Override
+		public ChatOptions toolOptions(String model, int maxTokens, List<ToolCallback> tools,
+				Map<String, Object> toolContext) {
+			return OllamaChatOptions.builder()
+				.model(model)
+				.numPredict(maxTokens)
+				.numCtx(CONTEXT_TOKENS)
+				.keepAlive(KEEP_ALIVE)
+				.temperature(0.0)
+				.toolCallbacks(tools)
+				.toolContext(toolContext)
+				.build();
+		}
+
+		@Override
 		BigDecimal costUsd(String model, int inputTokens, int outputTokens) {
 			return BigDecimal.ZERO;
 		}
@@ -57,6 +85,13 @@ public enum AiProvider {
 
 	/** JSON 스키마로 답을 받는 호출 옵션 */
 	public abstract ChatOptions structuredOptions(String model, int maxTokens, String outputSchema);
+
+	/**
+	 * 도구를 쓸 수 있는 호출 옵션 (대화형 질의). toolContext는 모델에 보내지 않고 도구 실행에만 넘긴다.
+	 * 도구 실행은 모델이 하지 않고 부르는 쪽이 한다 (Spring AI 2.0: ToolCallingManager)
+	 */
+	public abstract ChatOptions toolOptions(String model, int maxTokens, List<ToolCallback> tools,
+			Map<String, Object> toolContext);
 
 	/** 사용량 기록과 월 비용 상한에 쓰는 비용 */
 	abstract BigDecimal costUsd(String model, int inputTokens, int outputTokens);

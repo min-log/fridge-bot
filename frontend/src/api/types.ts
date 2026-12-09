@@ -282,3 +282,21 @@ export interface RecommendationResult {
   /** AI: AI가 골라 이유를 씀, RULE: AI 없이 점수 순, EMPTY_FRIDGE: 냉장고가 빔 */
   source: 'AI' | 'RULE' | 'EMPTY_FRIDGE'
 }
+
+/** 대화에서 두부가 만든 제안. 버튼을 눌러야 반영된다 (POST /api/items/{itemId}/consume) */
+export interface ChatAction {
+  type: 'CONSUME'
+  itemId: number
+  version: number
+  name: string
+  amount: number
+  unit: QuantityUnit
+}
+
+/** POST /api/chat */
+export interface ChatAnswer {
+  text: string
+  actions: ChatAction[]
+  /** AI: 도구로 확인해 답함, FALLBACK: 지금은 답할 수 없음 */
+  source: 'AI' | 'FALLBACK'
+}

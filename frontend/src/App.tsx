@@ -9,6 +9,7 @@ import AddedItemsPage from './pages/AddedItemsPage'
 import AddItemsPage from './pages/AddItemsPage'
 import OAuthCallbackPage from './pages/OAuthCallbackPage'
 import ReceiptPage from './pages/ReceiptPage'
+import FridgeChatPage from './pages/FridgeChatPage'
 import MenuChatPage from './pages/MenuChatPage'
 import MenuRecipePage from './pages/MenuRecipePage'
 import RecipePage from './pages/RecipePage'
@@ -29,6 +30,7 @@ export default function App() {
         <Route path="items/added" element={<AddedItemsPage />} />
         <Route path="receipts/:id" element={<ReceiptPage />} />
         <Route path="spending" element={<SpendingPage />} />
+        <Route path="chat" element={<FridgeChatPage />} />
         <Route path="menus" element={<MenuChatPage />} />
         <Route path="menus/:name/recipe" element={<MenuRecipePage />} />
         <Route path="recipes" element={<RecipesPage />} />

@@ -1320,6 +1320,77 @@ describe('레시피', () => {
     expect(calls).toBe(1)
   })
 
+  it('오늘 뭐 해먹지?에서 물으면 같은 대화 ID로 묻고, 먹었다는 제안은 버튼을 눌러야 재고에서 뺀다', async () => {
+    const asked: { conversationId: string; message: string }[] = []
+    let consumed: unknown = null
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([item()])),
+      http.post('/api/chat', async ({ request }) => {
+        const body = (await request.json()) as { conversationId: string; message: string }
+        asked.push(body)
+        return HttpResponse.json(
+          asked.length === 1
+            ? { text: '계란이 6개 있어요. 모레까지 드세요.', actions: [], source: 'AI' }
+            : { text: '아래 버튼을 누르면 2개를 뺄게요.', actions: [{ type: 'CONSUME', itemId: 7, version: 3, name: '계란', amount: 2, unit: 'PIECE' }], source: 'AI' },
+        )
+      }),
+      http.post('/api/items/7/consume', async ({ request }) => {
+        consumed = await request.json()
+        return HttpResponse.json(item({ id: 7, version: 4 }))
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/chat')
+
+    await user.click(await screen.findByRole('button', { name: '계란 남았어?' }))
+    expect(await screen.findByText('계란이 6개 있어요. 모레까지 드세요.')).toBeInTheDocument()
+
+    await user.type(screen.getByRole('textbox', { name: '두부에게 물어보기' }), '계란 2개 먹었어')
+    await user.click(screen.getByRole('button', { name: '보내기' }))
+    const confirm = await screen.findByRole('button', { name: '계란 2개 먹은 걸로 하기' })
+    expect(consumed).toBeNull()
+    expect(asked[1].conversationId).toBe(asked[0].conversationId)
+    expect(asked[1].message).toBe('계란 2개 먹었어')
+
+    await user.click(confirm)
+    expect(await screen.findByText('계란 2개 먹은 걸로 했어요')).toBeInTheDocument()
+    expect(consumed).toEqual({ quantity: 2, version: 3 })
+  })
+
+  it('두부가 답하지 못하면 냉장고·식비 화면으로 안내하고, 창을 닫았다 열면 새 대화로 시작한다', async () => {
+    const ids: string[] = []
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([item()])),
+      http.get('/api/recommendations', () => HttpResponse.json({ items: [], expiring: [], source: 'EMPTY_FRIDGE' })),
+      http.post('/api/chat', async ({ request }) => {
+        ids.push(((await request.json()) as { conversationId: string }).conversationId)
+        return HttpResponse.json({ text: '지금은 답변할 수 없어요.', actions: [], source: 'FALLBACK' })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/chat')
+
+    await user.click(await screen.findByRole('button', { name: '이번 달 식비 얼마야?' }))
+    expect(await screen.findByText('지금은 답변할 수 없어요.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '식비 보기' })).toHaveAttribute('href', '/spending')
+
+    await user.click(screen.getByRole('link', { name: '냉장고로 돌아가기' }))
+    await user.click(await screen.findByRole('button', { name: '냉장고 열기' }))
+    await user.click(await screen.findByRole('button', { name: /오늘 뭐 해먹지/ }))
+    await screen.findByRole('link', { name: '재료 담으러 가기' })
+    expect(screen.queryByText('지금은 답변할 수 없어요.')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '이번 달 식비 얼마야?' }))
+    await screen.findByText('지금은 답변할 수 없어요.')
+    expect(ids).toHaveLength(2)
+    expect(ids[1]).not.toBe(ids[0])
+    expect(ids[1]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+  })
+
   it('냉장고가 비었으면 재료를 담으라고 안내한다', async () => {
     server.use(
       signedIn(),

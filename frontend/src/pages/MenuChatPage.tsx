@@ -1,11 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { menuStatusKey, useMenuStatus } from '../api/queries'
 import type { MenuCandidate, MenuSearchResult, RecommendationResult } from '../api/types'
 import { errorMessage } from '../components/errors'
-import { TofuFace } from '../home/Tofu'
+import { TofuBubble, UserBubble } from '../chat/Bubbles'
+import { RecommendAnswer } from '../chat/RecommendAnswer'
 import { CHAT_KEY, resetMenuChat } from '../menus/menuChat'
 import { SearchLinks } from '../menus/SearchLinks'
 
@@ -44,7 +45,7 @@ export default function MenuChatPage() {
   const update = (fn: (prev: Message[]) => Message[]) => queryClient.setQueryData<Message[]>(CHAT_KEY, (prev) => fn(prev ?? []))
 
   const fromFridge = () => {
-    if (queryClient.getQueryData<Message[]>(CHAT_KEY)?.some((m) => m.role === 'tofu' && m.status === 'pending')) return
+    if (pending) return
     const id = Date.now()
     update((prev) => [...prev, { id, role: 'user', text: '냉장고 재료로 뭐 만들 수 있어?' }, { id: id + 1, role: 'tofu', status: 'pending' }])
     const answer = (message: Message) => update((prev) => prev.map((m) => (m.id === id + 1 ? message : m)))
@@ -52,17 +53,6 @@ export default function MenuChatPage() {
       .then((result) => answer({ id: id + 1, role: 'tofu', status: 'recommend', result }))
       .catch((error: unknown) => answer({ id: id + 1, role: 'tofu', status: 'error', text: errorMessage(error) }))
   }
-
-  // 홈의 "오늘 뭐 해먹지?"로 들어오면 바로 냉장고 재료로 추천한다 (한 번만: 상태를 지운다)
-  const location = useLocation()
-  const navigate = useNavigate()
-  const startFromFridge = (location.state as { start?: string } | null)?.start === 'fridge'
-  useEffect(() => {
-    if (!startFromFridge) return
-    navigate('.', { replace: true, state: null })
-    fromFridge()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [startFromFridge])
 
   const ask = (question: string) => {
     const q = question.trim()
@@ -168,27 +158,6 @@ export default function MenuChatPage() {
   )
 }
 
-function UserBubble({ text }: { text: string }) {
-  return (
-    <div className="flex justify-end">
-      <p className="max-w-[80%] rounded-2xl rounded-br-md bg-[#111111] px-4 py-2.5 text-white">{text}</p>
-    </div>
-  )
-}
-
-function TofuBubble({ children, label }: { children: ReactNode; label?: string }) {
-  return (
-    <div className="flex items-start gap-2">
-      <span className="shrink-0" aria-hidden="true">
-        <TofuFace size={32} />
-      </span>
-      <div className="min-w-0 max-w-[85%] space-y-3 rounded-2xl rounded-tl-md bg-white px-4 py-3 ring-1 ring-[#eeeeeb]" aria-label={label}>
-        {children}
-      </div>
-    </div>
-  )
-}
-
 function TofuAnswer({ message }: { message: Exclude<Message, { role: 'user' }> }) {
   if (message.status === 'recommend') return <RecommendAnswer result={message.result} />
   if (message.status === 'pending') {
@@ -222,48 +191,6 @@ function TofuAnswer({ message }: { message: Exclude<Message, { role: 'user' }> }
       <ul aria-label="찾은 메뉴" className="space-y-2">
         {menus.map((menu) => (
           <MenuRow key={menu.name} menu={menu} />
-        ))}
-      </ul>
-    </TofuBubble>
-  )
-}
-
-/** 냉장고 재료로 고른 레시피: 이유와 가진 재료 수. 누르면 레시피 화면 */
-function RecommendAnswer({ result }: { result: RecommendationResult }) {
-  if (result.source === 'EMPTY_FRIDGE') {
-    return (
-      <TofuBubble>
-        <p>냉장고가 비어 있어요. 재료를 담으면 그걸로 만들 수 있는 요리를 골라 드릴게요.</p>
-        <Link to="/items/add" className="inline-block text-sm font-semibold text-[#2b5fd9] underline">
-          재료 담으러 가기
-        </Link>
-      </TofuBubble>
-    )
-  }
-  if (result.items.length === 0) {
-    return (
-      <TofuBubble>
-        <p>냉장고 재료로 만들 수 있는 레시피를 찾지 못했어요. 위의 예시나 질문으로 찾아보세요.</p>
-      </TofuBubble>
-    )
-  }
-  const soon = result.expiring.slice(0, 2).join(', ')
-  return (
-    <TofuBubble>
-      <p>{result.expiring.length > 0 ? `${soon}${result.expiring.length > 2 ? ' 등' : ''}의 유통기한이 가까워요. 이 요리는 어때요?` : '냉장고 재료로 이런 요리를 만들 수 있어요.'}</p>
-      <ul aria-label="추천 레시피" className="space-y-2">
-        {result.items.map((item) => (
-          <li key={item.recipeId}>
-            <Link to={`/recipes/${item.recipeId}`} className="block rounded-xl bg-[#f4f4f2] p-3">
-              <span className="flex items-center gap-3">
-                <span className="min-w-0 flex-1 truncate font-semibold">{item.title}</span>
-                <span className="shrink-0 text-xs font-semibold text-[#8a8a85]">
-                  {item.ingredientCount}개 중 {item.ownedCount}개 있어요 ›
-                </span>
-              </span>
-              <span className="mt-1 block text-sm leading-snug text-[#4a4a46]">{item.reason}</span>
-            </Link>
-          </li>
         ))}
       </ul>
     </TofuBubble>

@@ -5,6 +5,7 @@ import { entries, locationLabels } from '../api/labels'
 import { useItems, useMe } from '../api/queries'
 import type { InventoryItem, StorageLocation } from '../api/types'
 import { ErrorText } from '../components/ui'
+import { resetFridgeChat } from '../chat/fridgeChat'
 import { resetMenuChat } from '../menus/menuChat'
 import Wordmark from '../components/Wordmark'
 import ItemRow from './ItemRow'
@@ -188,8 +189,8 @@ export default function FridgePage() {
           <button
             type="button"
             onClick={() => {
-              resetMenuChat(queryClient)
-              navigate('/menus', { state: { start: 'fridge' } })
+              resetFridgeChat(queryClient)
+              navigate('/chat', { state: { start: 'fridge' } })
             }}
             className="flex h-14 flex-[1.25] items-center justify-center gap-2 rounded-2xl bg-[#111111] text-[15px] font-bold text-white"
           >
