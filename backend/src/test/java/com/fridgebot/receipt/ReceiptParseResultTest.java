@@ -7,6 +7,8 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 
+import com.fridgebot.ingredient.IngredientCatalog;
+import com.fridgebot.ingredient.IngredientCatalog.Ingredient;
 import com.fridgebot.inventory.ItemCategory;
 import com.fridgebot.inventory.QuantityUnit;
 import com.fridgebot.receipt.ReceiptParseResult.Line;
@@ -78,6 +80,32 @@ class ReceiptParseResultTest {
 		assertThat(ReceiptImageType.detect("RIFF1234WEBPVP8 ".getBytes())).contains(ReceiptImageType.WEBP);
 		assertThat(ReceiptImageType.detect("....ftypheic".getBytes())).as("HEIC").isEmpty();
 		assertThat(ReceiptImageType.detect(new byte[0])).isEmpty();
+	}
+
+	static final IngredientCatalog CATALOG = new IngredientCatalog(List.of(new Ingredient("마늘", null, ItemCategory.VEGETABLE),
+			new Ingredient("두부", null, ItemCategory.TOFU_BEAN)));
+
+	@Test
+	void ingredientListFillsMissingOrEtcCategoryAndMarksFood() {
+		List<ReceiptLine> lines = result(line("깐마늘", null, "1", "PIECE", "3200", null),
+				line("콩두부", "ETC", "1", "PIECE", "2500", false), line("비비고 왕교자", null, "1", "PIECE", "8980", null),
+				line("봉투", null, "1", "PIECE", "490", null))
+			.lines(CATALOG);
+
+		assertThat(lines).extracting(ReceiptLine::category)
+			.containsExactly(ItemCategory.VEGETABLE, ItemCategory.TOFU_BEAN, ItemCategory.ETC, ItemCategory.ETC);
+		// 목록에 있으면 먹는 것. 없고 묻지 않았으면 봉투 같은 말이 들어간 것만 제외
+		assertThat(lines).extracting(ReceiptLine::excluded).containsExactly(false, false, false, true);
+	}
+
+	@Test
+	void modelCategoryAndFoodWinWhenGivenAndNotInList() {
+		List<ReceiptLine> lines = result(line("마늘", "SAUCE", "1", "PIECE", "3200", true),
+				line("세탁 세제", "ETC", "1", "PIECE", "5000", false))
+			.lines(CATALOG);
+
+		assertThat(lines).extracting(ReceiptLine::category).containsExactly(ItemCategory.SAUCE, ItemCategory.ETC);
+		assertThat(lines).extracting(ReceiptLine::excluded).containsExactly(false, true);
 	}
 
 }

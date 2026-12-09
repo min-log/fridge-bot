@@ -18,6 +18,7 @@ import com.fridgebot.ai.AiGateway;
 import com.fridgebot.common.ApiException;
 import com.fridgebot.common.TimeConfig;
 import com.fridgebot.household.HouseholdService;
+import com.fridgebot.ingredient.IngredientCatalog;
 import com.fridgebot.inventory.InventoryItemView;
 import com.fridgebot.inventory.InventoryService;
 import com.fridgebot.inventory.InventoryService.NewItem;
@@ -58,6 +59,8 @@ public class ReceiptService {
 	private final TransactionTemplate transaction;
 
 	private final ReceiptProperties properties;
+
+	private final IngredientCatalog ingredientCatalog;
 
 	private final InventoryService inventoryService;
 
@@ -197,7 +200,7 @@ public class ReceiptService {
 	@Transactional
 	public void completeParsing(Long receiptId, ReceiptParseResult result) {
 		Receipt receipt = receiptRepository.findById(receiptId).orElseThrow();
-		List<ReceiptLine> lines = result.lines();
+		List<ReceiptLine> lines = result.lines(ingredientCatalog);
 		if (lines.isEmpty()) {
 			receipt.failed("NO_ITEMS");
 			return;

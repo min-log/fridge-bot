@@ -1,4 +1,5 @@
 import type { ItemCategory, QuantityUnit, StorageLocation } from '../api/types'
+import commonItems from './commonItems.json'
 
 export interface ItemPreset {
   name: string
@@ -11,62 +12,18 @@ export interface ItemPreset {
   weight?: number
 }
 
-const p = (name: string, category: ItemCategory, unit: QuantityUnit = 'PIECE', location: StorageLocation = 'FRIDGE'): ItemPreset => ({
-  name,
-  category,
-  unit,
-  location,
-})
+type RawIngredient = { n: string; c: ItemCategory; u: QuantityUnit; l: StorageLocation; a?: string; w?: number }
+
+const toPreset = (i: RawIngredient): ItemPreset => ({ name: i.n, category: i.c, unit: i.u, location: i.l, alias: i.a, weight: i.w })
 
 /**
  * 재료 담기 화면에서 이름을 칠 때 고를 수 있는 흔한 재료. 카테고리·단위·보관 위치를 미리 채워 준다.
- * 앞쪽 몇 개는 "자주 담는 재료"로 바로 보여 준다 (사용 통계가 아니라 고정 목록)
+ * 앞쪽 몇 개는 "자주 담는 재료"로 바로 보여 준다 (사용 통계가 아니라 고정 목록).
+ * 백엔드도 영수증 품목의 분류를 맞출 때 같은 파일을 쓴다 (ADR 0024)
  */
-export const COMMON_ITEMS: ItemPreset[] = [
-  p('계란', 'EGG'),
-  p('두부', 'TOFU_BEAN'),
-  p('대파', 'VEGETABLE', 'BUNCH'),
-  p('양파', 'VEGETABLE', 'PIECE', 'PANTRY'),
-  p('우유', 'DAIRY'),
-  p('돼지고기', 'MEAT', 'G'),
-  p('김치', 'SIDE_DISH', 'PACK'),
-  p('마늘', 'VEGETABLE', 'G'),
-  p('감자', 'VEGETABLE', 'PIECE', 'PANTRY'),
-  p('당근', 'VEGETABLE'),
-  p('애호박', 'VEGETABLE'),
-  p('버섯', 'VEGETABLE', 'PACK'),
-  p('콩나물', 'VEGETABLE', 'BAG'),
-  p('시금치', 'VEGETABLE', 'BUNCH'),
-  p('상추', 'VEGETABLE', 'BAG'),
-  p('오이', 'VEGETABLE'),
-  p('토마토', 'VEGETABLE'),
-  p('고추', 'VEGETABLE', 'BAG'),
-  p('사과', 'FRUIT'),
-  p('바나나', 'FRUIT', 'PIECE', 'PANTRY'),
-  p('소고기', 'MEAT', 'G'),
-  p('닭고기', 'MEAT', 'G'),
-  p('베이컨', 'PROCESSED', 'PACK'),
-  p('햄', 'PROCESSED', 'PACK'),
-  p('어묵', 'PROCESSED', 'PACK'),
-  p('고등어', 'SEAFOOD', 'PIECE', 'FREEZER'),
-  p('새우', 'SEAFOOD', 'BAG', 'FREEZER'),
-  p('오징어', 'SEAFOOD', 'PIECE', 'FREEZER'),
-  p('순두부', 'TOFU_BEAN'),
-  p('치즈', 'DAIRY', 'PACK'),
-  p('요거트', 'DAIRY'),
-  p('버터', 'DAIRY'),
-  p('만두', 'FROZEN_FOOD', 'BAG', 'FREEZER'),
-  p('떡', 'GRAIN', 'BAG'),
-  p('쌀', 'GRAIN', 'KG', 'PANTRY'),
-  p('라면', 'PROCESSED', 'PIECE', 'PANTRY'),
-  p('간장', 'SAUCE', 'PIECE', 'PANTRY'),
-  p('고추장', 'SAUCE'),
-  p('된장', 'SAUCE'),
-]
+export const COMMON_ITEMS: ItemPreset[] = (commonItems as RawIngredient[]).map(toPreset)
 
 export const FREQUENT_COUNT = 6
-
-type RawIngredient = { n: string; c: ItemCategory; u: QuantityUnit; l: StorageLocation; a?: string; w?: number }
 
 /**
  * 공공데이터(전국통합식품영양성분정보 원재료성식품)로 만든 재료 목록. tools/ingredient-data/build.py가 만든다.
@@ -74,7 +31,7 @@ type RawIngredient = { n: string; c: ItemCategory; u: QuantityUnit; l: StorageLo
  */
 export async function loadIngredients(): Promise<ItemPreset[]> {
   const { default: raw } = (await import('./ingredients.json')) as { default: RawIngredient[] }
-  return raw.map((i) => ({ name: i.n, category: i.c, unit: i.u, location: i.l, alias: i.a, weight: i.w ?? 1 }))
+  return raw.map((i) => ({ ...toPreset(i), weight: i.w ?? 1 }))
 }
 
 const compact = (s: string) => s.replace(/\s+/g, '')

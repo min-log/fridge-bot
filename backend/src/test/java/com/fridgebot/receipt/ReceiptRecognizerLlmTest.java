@@ -18,6 +18,7 @@ import java.util.stream.Stream;
 import com.fridgebot.TestcontainersConfiguration;
 import com.fridgebot.ai.AiProperties;
 import com.fridgebot.ai.AiProvider;
+import com.fridgebot.ingredient.IngredientCatalog;
 import com.fridgebot.ai.AiUsageLog;
 import com.fridgebot.ai.AiUsageLogRepository;
 import com.fridgebot.receipt.ReceiptRecognizer.RecognitionFailedException;
@@ -72,6 +73,10 @@ class ReceiptRecognizerLlmTest {
 
 	@Autowired
 	JsonMapper jsonMapper;
+
+	/** 앱이 저장할 때처럼 재료 목록으로 분류·식품 여부를 맞춘 뒤 채점한다 (ADR 0024) */
+	@Autowired
+	IngredientCatalog ingredientCatalog;
 
 	record Mode(String input, String model) {
 
@@ -184,7 +189,7 @@ class ReceiptRecognizerLlmTest {
 		Files.writeString(OUT.resolve(stem + "." + mode.label() + ".json"),
 				jsonMapper.writerWithDefaultPrettyPrinter().writeValueAsString(result));
 
-		List<ReceiptLine> lines = result.lines();
+		List<ReceiptLine> lines = result.lines(ingredientCatalog);
 		BigDecimal itemsTotal = lines.stream().map(ReceiptLine::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
 		if (result.total() != null && result.total().compareTo(itemsTotal) == 0) {
 			tally.consistent++;
@@ -195,7 +200,7 @@ class ReceiptRecognizerLlmTest {
 				line.name(), line.category(), line.quantity(), line.unit(), line.amount(),
 				line.excluded() ? " (재고 제외)" : ""));
 		if (expected != null) {
-			ReceiptScore score = ReceiptScore.of(expected, result);
+			ReceiptScore score = ReceiptScore.of(expected, result, lines);
 			tally.scores.add(score);
 			System.out.printf("  채점: 품목 %d/%d (예측 %d줄), 이름 %d, 카테고리 %d/%d, 먹는 것 %d/%d, 합계 %s%n",
 					score.matched(), score.expectedItems(), score.predictedItems(), score.nameMatched(),

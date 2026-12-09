@@ -7,6 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.YearMonth;
+import java.util.List;
 import java.util.UUID;
 
 import com.anthropic.core.JsonValue;
@@ -151,6 +152,21 @@ class ReceiptIntegrationTest extends IntegrationTestSupport {
 			.bodyJson()
 			.extractingPath("$.code")
 			.isEqualTo("RECEIPT_NOT_RETRYABLE");
+	}
+
+	@Test
+	void compactOutputGetsCategoryAndFoodFromIngredientList() {
+		// 로컬 모델처럼 분류·식품 여부 없이 읽기만 한 답 (ADR 0024)
+		ai.thenReturn("""
+				{"storeName":"가짜마트","purchasedOn":"2026-12-01","totalAmount":6090,"items":[
+				 {"rawName":"깐마늘 200g","name":"깐마늘","quantity":1,"unit":"PIECE","amount":3200},
+				 {"rawName":"계란 특란 15구","name":"계란","quantity":1,"unit":"PIECE","amount":2400},
+				 {"rawName":"종량제봉투 20L","name":"봉투","quantity":1,"unit":"PIECE","amount":490}]}""");
+
+		String body = body(awaitStatus(owner, idOf(upload(owner, jpeg())), "PARSED"));
+
+		assertThat(JsonPath.<List<String>>read(body, "$.items[*].category")).containsExactly("VEGETABLE", "EGG", "ETC");
+		assertThat(JsonPath.<List<Boolean>>read(body, "$.items[*].excluded")).containsExactly(false, false, true);
 	}
 
 	@Test

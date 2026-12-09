@@ -18,7 +18,7 @@ class ReceiptRecognizerTest {
 	@Test
 	@SuppressWarnings("unchecked")
 	void schemaRequiresEveryPropertyAndNoExtras() {
-		Map<String, Object> root = ReceiptRecognizer.schema();
+		Map<String, Object> root = ReceiptRecognizer.schema(false);
 		Map<String, Object> items = (Map<String, Object>) ((Map<String, Object>) root.get("properties")).get("items");
 		Map<String, Object> line = (Map<String, Object>) items.get("items");
 
@@ -27,6 +27,21 @@ class ReceiptRecognizerTest {
 			assertThat((List<String>) object.get("required"))
 				.containsExactlyInAnyOrderElementsOf(((Map<String, Object>) object.get("properties")).keySet());
 		}
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	void compactSchemaAndPromptLeaveJudgementToRules() {
+		Map<String, Object> items = (Map<String, Object>) ((Map<String, Object>) ReceiptRecognizer.schema(true)
+			.get("properties")).get("items");
+		Map<String, Object> line = (Map<String, Object>) items.get("items");
+
+		assertThat(((Map<String, Object>) line.get("properties")).keySet()).containsExactly("rawName", "name",
+				"quantity", "unit", "amount");
+		assertThat((List<String>) line.get("required")).doesNotContainAnyElementsOf(ReceiptRecognizer.JUDGEMENT_FIELDS);
+		assertThat(ReceiptRecognizer.COMPACT_PROMPT).doesNotContain("category", "food", "TOFU_BEAN")
+			.contains("rawName", "amount", "purchasedOn");
+		assertThat(ReceiptRecognizer.SYSTEM_PROMPT).contains("category", "food", "unitPrice");
 	}
 
 	@Test

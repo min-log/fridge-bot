@@ -1,0 +1,10 @@
+# backend/Dockerfile 전용 (저장소 루트에서 빌드). 백엔드 소스와 프론트의 재료 목록 파일만 넣는다
+**
+!backend/gradlew
+!backend/settings.gradle
+!backend/build.gradle
+!backend/gradle.properties
+!backend/gradle/**
+!backend/src/**
+!frontend/src/items/commonItems.json
+!frontend/src/items/ingredients.json

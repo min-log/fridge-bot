@@ -94,6 +94,9 @@ class OllamaReceiptRecognizerTest {
 		assertThat(sent.get("model").asString()).isEqualTo(MODEL);
 		assertThat(sent.get("stream").asBoolean()).isFalse();
 		assertThat(sent.get("format").get("required").toString()).contains("items", "totalAmount");
+		// 로컬 모델에게는 분류·식품 여부·단가를 묻지 않는다 (ADR 0024)
+		assertThat(sent.get("format").toString()).doesNotContain("category", "unitPrice", "\"food\"");
+		assertThat(sent.get("messages").get(0).get("content").asString()).isEqualTo(ReceiptRecognizer.COMPACT_PROMPT);
 		assertThat(sent.get("options").get("num_ctx").asInt()).isEqualTo(8_192);
 		assertThat(sent.get("keep_alive").asString()).isEqualTo("30m");
 		assertThat(sent.get("options").get("temperature").asDouble()).isZero();

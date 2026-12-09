@@ -64,7 +64,8 @@ jobs:
       matrix:
         include:
           - name: app
-            context: backend
+            # 프론트의 재료 목록 파일도 넣으려고 저장소 루트에서 빌드한다 (backend/Dockerfile.dockerignore, ADR 0024)
+            context: .
             file: backend/Dockerfile
           - name: web
             context: .
