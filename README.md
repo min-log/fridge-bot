@@ -38,7 +38,8 @@ cd frontend && npm ci && npm test # 화면 테스트 (Vitest, MSW)
      2. `.env`에 `AI_CHAT_PROVIDER=ollama`, `AI_RECEIPT_MODEL=qwen2.5vl:7b`를 넣는다. `ANTHROPIC_API_KEY`는 필요 없다
      3. 영수증 한 장에 수십 초~1분 넘게 걸릴 수 있다. 결과가 부족하면 두 줄을 Claude 설정으로 되돌리고 백엔드를 다시 켠다
    - `NAVER_CLIENT_ID`·`NAVER_CLIENT_SECRET`은 질문으로 메뉴 찾기에만 필요하다. 없어도 앱은 뜬다
-   - `FOODSAFETY_API_KEY`는 레시피 적재 명령(`./gradlew bootTestRun --args=--import-recipes`)에만 필요하다
+   - `FOODSAFETY_API_KEY`는 레시피 적재 명령에만 필요하다. [식품안전나라](https://www.foodsafetykorea.go.kr) Open API에서 키를 받은 뒤 "조리식품의 레시피 DB(COOKRCP01)"를 따로 활용신청해야 한다 (안 하면 INFO-110)
+     - 로컬은 앱을 끄면 DB가 사라지므로 적재하고 그대로 띄워 둔다: `./gradlew bootTestRun --args='--import-recipes --keep-running'`
 2. 구글·카카오 개발자 콘솔에 로그인 콜백 주소를 등록한다: `http://localhost:5173/login/oauth2/code/google`, `http://localhost:5173/login/oauth2/code/kakao`
    - 카카오: `KAKAO_CLIENT_ID`는 [앱 키]의 REST API 키(앱 ID 숫자가 아님), `KAKAO_CLIENT_SECRET`은 [보안]의 Client Secret(활성화). [카카오 로그인]을 켜고 [동의항목]에서 닉네임을 설정한다. 빠지면 KOE101(앱 키), KOE205(동의항목) 오류가 난다.
 3. 백엔드와 프론트를 각각 실행하고 `http://localhost:5173`을 연다. 프론트 개발 서버가 `/api`, `/oauth2`, `/login/oauth2`를 백엔드(8080)로 넘긴다 ([ADR 0014](docs/adr/0014-프론트는-같은-출처로-토큰은-메모리에.md)).
