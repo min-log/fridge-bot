@@ -23,6 +23,8 @@ final class ChatContext {
 
 	private final List<ChatViews.Action> actions = new ArrayList<>();
 
+	private List<ChatViews.RecipeCard> recipes = List.of();
+
 	private int toolCalls;
 
 	ChatContext(Long householdId, LocalDate today) {
@@ -61,6 +63,15 @@ final class ChatContext {
 	synchronized void suggest(ChatViews.Action action) {
 		actions.removeIf(a -> a.itemId().equals(action.itemId()));
 		actions.add(action);
+	}
+
+	/** 화면에 카드로 보여 줄 레시피. 마지막으로 찾은 것만 */
+	synchronized void showRecipes(List<ChatViews.RecipeCard> found) {
+		recipes = List.copyOf(found);
+	}
+
+	synchronized List<ChatViews.RecipeCard> recipes() {
+		return recipes;
 	}
 
 	synchronized List<ChatViews.Action> actions() {

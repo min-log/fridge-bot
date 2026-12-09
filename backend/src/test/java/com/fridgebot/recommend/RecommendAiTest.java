@@ -27,6 +27,15 @@ class RecommendAiTest {
 	}
 
 	@Test
+	void reasonsNeverShowTheInternalRecipeNumber() {
+		String text = "{\"picks\":[{\"id\":7,\"reason\":\"번호 7의 된장국이 어울립니다\"},{\"id\":3,\"reason\":\"3번 레시피는 두부를 써요\"}]}";
+
+		assertThat(ai.picks(text, Set.of(3L, 7L))).containsExactly(java.util.Map.entry(7L, "된장국이 어울립니다"),
+				java.util.Map.entry(3L, "두부를 써요"));
+		assertThat(RecommendAi.reason("두부 2개를 써요")).isEqualTo("두부 2개를 써요");
+	}
+
+	@Test
 	void promptListsWhatEachCandidateHasAndLacks() {
 		String text = RecommendAi.userText(List.of("두부"),
 				List.of(new Candidate(7L, "두부조림", 3, List.of("두부"), List.of("두부"), List.of("간장"), 0)));

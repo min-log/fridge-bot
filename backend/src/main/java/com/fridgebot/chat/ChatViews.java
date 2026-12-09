@@ -13,9 +13,14 @@ public final class ChatViews {
 	/**
 	 * 대화 답 하나.
 	 * @param actions 모델이 만든 제안. 화면 버튼으로 사용자가 확정해야 반영된다 (설계 2.5: 쓰기는 제안만)
+	 * @param recipes 질문에 맞춰 찾은 우리 레시피 (화면에 카드로). 없으면 빈 목록
 	 * @param source AI, 또는 답할 수 없을 때 FALLBACK
 	 */
-	public record Answer(String text, List<Action> actions, String source) {
+	public record Answer(String text, List<Action> actions, List<RecipeCard> recipes, String source) {
+	}
+
+	/** 누르면 레시피 화면. ownedCount: 냉장고에 있는 재료 수 */
+	public record RecipeCard(Long recipeId, String title, int ingredientCount, int ownedCount) {
 	}
 
 	/** "계란 2개 먹은 걸로 하기": 확정하면 POST /api/items/{itemId}/consume {version, quantity: amount} */

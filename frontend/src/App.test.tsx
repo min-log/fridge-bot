@@ -1347,8 +1347,8 @@ describe('레시피', () => {
         asked.push(body)
         return HttpResponse.json(
           asked.length === 1
-            ? { text: '계란이 6개 있어요. 모레까지 드세요.', actions: [], source: 'AI' }
-            : { text: '아래 버튼을 누르면 2개를 뺄게요.', actions: [{ type: 'CONSUME', itemId: 7, version: 3, name: '계란', amount: 2, unit: 'PIECE' }], source: 'AI' },
+            ? { text: '계란이 6개 있어요. 모레까지 드세요.', actions: [], recipes: [], source: 'AI' }
+            : { text: '아래 버튼을 누르면 2개를 뺄게요.', actions: [{ type: 'CONSUME', itemId: 7, version: 3, name: '계란', amount: 2, unit: 'PIECE' }], recipes: [], source: 'AI' },
         )
       }),
       http.post('/api/items/7/consume', async ({ request }) => {
@@ -1374,6 +1374,41 @@ describe('레시피', () => {
     expect(consumed).toEqual({ quantity: 2, version: 3 })
   })
 
+  it('재료로 만들 수 있는 걸 물으면 찾은 레시피를 카드로 보여 주고, 레시피에서 뒤로 가면 그 대화로 돌아온다', async () => {
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([item()])),
+      http.post('/api/chat', () =>
+        HttpResponse.json({
+          text: '바나나우유를 만들 수 있어요.',
+          actions: [],
+          recipes: [{ recipeId: 31, title: '바나나우유', ingredientCount: 2, ownedCount: 1 }],
+          source: 'AI',
+        }),
+      ),
+      http.get('/api/recipes/31', () =>
+        HttpResponse.json({
+          id: 31, title: '바나나우유', category: '음료', source: 'PUBLIC_DB', attribution: null,
+          ingredients: [{ section: null, name: '바나나', amountText: '1개', rawText: '바나나 1개', owned: false }],
+          ingredientCount: 2, ownedCount: 1, steps: ['간다.'], sourceUrls: [], saved: false,
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderApp('/chat')
+
+    await user.type(await screen.findByRole('textbox', { name: '두부에게 물어보기' }), '바나나로 만들 수 있는 것')
+    await user.click(screen.getByRole('button', { name: '보내기' }))
+    const card = await screen.findByRole('link', { name: '바나나우유 (2개 중 1개 있어요)' })
+    expect(card).toHaveAttribute('href', '/recipes/31')
+
+    await user.click(card)
+    expect(await screen.findByRole('heading', { name: '바나나우유' })).toBeInTheDocument()
+    await user.click(screen.getByRole('link', { name: '대화로 돌아가기' }))
+    expect(await screen.findByText('바나나우유를 만들 수 있어요.')).toBeInTheDocument()
+  })
+
   it('두부가 답하지 못하면 냉장고·식비 화면으로 안내하고, 창을 닫았다 열면 새 대화로 시작한다', async () => {
     const ids: string[] = []
     server.use(
@@ -1383,7 +1418,7 @@ describe('레시피', () => {
       http.get('/api/recommendations', () => HttpResponse.json({ items: [], expiring: [], source: 'EMPTY_FRIDGE' })),
       http.post('/api/chat', async ({ request }) => {
         ids.push(((await request.json()) as { conversationId: string }).conversationId)
-        return HttpResponse.json({ text: '지금은 답변할 수 없어요.', actions: [], source: 'FALLBACK' })
+        return HttpResponse.json({ text: '지금은 답변할 수 없어요.', actions: [], recipes: [], source: 'FALLBACK' })
       }),
     )
     const user = userEvent.setup()

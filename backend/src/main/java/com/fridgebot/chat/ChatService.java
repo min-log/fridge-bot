@@ -68,7 +68,8 @@ public class ChatService {
 		ChatOptions options = properties.provider()
 			.toolOptions(model, MAX_TOKENS, tools.callbacks(), Map.of(ChatContext.KEY, context));
 		List<Message> messages = new ArrayList<>();
-		messages.add(new SystemMessage(system(context.today())));
+		messages.add(new SystemMessage(system(context.today(), tools.fridgeSnapshot(householdId, context.today()),
+				prefetchRecipes(context, question))));
 		messages.addAll(history.messages(userId, conversationId));
 		messages.add(new UserMessage(question));
 		Prompt prompt = new Prompt(messages, options);
@@ -83,7 +84,7 @@ public class ChatService {
 						break;
 					}
 					history.append(userId, conversationId, question, text.strip());
-					return new ChatViews.Answer(text.strip(), context.actions(), "AI");
+					return new ChatViews.Answer(text.strip(), context.actions(), context.recipes(), "AI");
 				}
 				ToolExecutionResult result = toolCallingManager.executeToolCalls(prompt, response);
 				prompt = new Prompt(result.conversationHistory(), options);
@@ -96,11 +97,31 @@ public class ChatService {
 		catch (RuntimeException ex) {
 			log.warn("대화 도구 실행 실패", ex);
 		}
-		return new ChatViews.Answer(FALLBACK, List.of(), "FALLBACK");
+		return new ChatViews.Answer(FALLBACK, List.of(), context.recipes(), "FALLBACK");
 	}
 
-	static String system(LocalDate today) {
+	/**
+	 * 요리를 묻는 질문이면 레시피를 미리 찾아 카드로 두고 지시문에 넣는다. 작은 모델이 도구를 안 불러도 답할 수 있게.
+	 * 질문에 재료가 없으면("오늘 뭐 해먹지") 냉장고 재료로 찾는다
+	 */
+	private String prefetchRecipes(ChatContext context, String question) {
+		if (!CookingQuestion.asksCooking(question)) {
+			return null;
+		}
+		List<String> asked = CookingQuestion.ingredients(question);
+		List<String> names = asked.isEmpty() ? tools.fridgeNames(context.householdId()) : CookingQuestion.searchNames(question);
+		if (names.isEmpty()) {
+			return null;
+		}
+		List<String> found = tools.showRecipes(context, names);
+		String about = asked.isEmpty() ? "냉장고 재료" : String.join(", ", asked);
+		return context.recipes().isEmpty() ? about + "이(가) 들어간 우리 레시피는 없어요. 없다고 솔직히 말해"
+				: about + "로 찾은 우리 레시피 (화면 아래에 카드로 보여):\n- " + String.join("\n- ", found);
+	}
+
+	static String system(LocalDate today, String fridge, String recipes) {
 		String weekday = today.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN);
+		String found = recipes == null ? "" : "\n\n" + recipes;
 		return """
 				너는 '냉큼 먹자' 앱에서 우리 집 냉장고를 같이 보는 두부야. 오늘은 %s(%s)이야.
 				너는 우리 집 냉장고와 영수증을 도구로 직접 볼 수 있어. 사용자에게 재고를 알려 달라고 하거나 버튼을 눌러 확인하라고 하지 말고, 먼저 도구를 불러 확인해.
@@ -109,9 +130,12 @@ public class ChatService {
 				- 임박한 재료, 곧 상하는 것, 먼저 먹을 것, 버려야 할 것: listExpiringItems (daysLeft가 음수면 유통기한이 지났어)
 				- 식비: getSpendingSummary. "이번 달"은 이달 1일부터 오늘까지, "이번 주"는 이번 월요일부터 오늘까지
 				- 사용자가 무엇을 먹었다·썼다고 하면 suggestConsume. 재고는 바로 바뀌지 않고, 아래 버튼을 눌러야 반영된다고 말해
-				- 메뉴·레시피를 골라 달라고 하면, 임박한 재료가 궁금한 경우 listExpiringItems로 먼저 알려 주고, 요리는 화면 위의 "냉장고 재료로 추천"을 누르면 골라 준다고 안내해
+				- 무엇을 만들 수 있는지, 요리·레시피·메뉴를 물으면: findRecipes. 아래에 찾아 둔 레시피가 있으면 그것으로 바로 답해. 레시피 이름만 말하고, 우리 레시피에 없는 요리를 지어내지 마
 				- 냉장고·식비와 상관없는 질문에는 할 수 있는 일을 짧게 알려 줘
-				답은 세 문장 안팎의 친근한 존댓말(~해요)로. 표·제목·굵은 글씨·JSON 없이 쓰고, 금액은 "12,300원"처럼 써.""".formatted(today, weekday);
+				답은 세 문장 안팎의 친근한 존댓말(~해요)로. 표·제목·굵은 글씨·JSON·번호 매기기 없이 쓰고, 금액은 "12,300원"처럼 써.
+
+				지금 냉장고 (유통기한 가까운 순):
+				%s%s""".formatted(today, weekday, fridge, found);
 	}
 
 }

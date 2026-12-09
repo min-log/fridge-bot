@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -14,6 +15,9 @@ import com.fridgebot.household.HouseholdService;
 import com.fridgebot.inventory.ItemCategory;
 import com.fridgebot.inventory.QuantityUnit;
 import com.fridgebot.receipt.Receipt;
+import com.fridgebot.recipe.IngredientLine;
+import com.fridgebot.recipe.Recipe;
+import com.fridgebot.recipe.RecipeRepository;
 import com.fridgebot.receipt.ReceiptLine;
 import com.fridgebot.receipt.ReceiptRepository;
 import com.fridgebot.support.IntegrationTestSupport;
@@ -43,6 +47,9 @@ class ChatIntegrationTest extends IntegrationTestSupport {
 	StubChatModel ai;
 
 	@Autowired
+	RecipeRepository recipes;
+
+	@Autowired
 	Clock clock;
 
 	Long owner;
@@ -50,6 +57,11 @@ class ChatIntegrationTest extends IntegrationTestSupport {
 	Long neighbor;
 
 	String conversation;
+
+	/** 공개 레시피는 테스트끼리 같이 쓰므로 이름을 겹치지 않게. 재료 이름은 한글만 남기고 맞추므로 한글로 */
+	String tag;
+
+	private static final String SYLLABLES = "가나다라마바사아자차카타파하";
 
 	@BeforeEach
 	void setUp() {
@@ -59,6 +71,10 @@ class ChatIntegrationTest extends IntegrationTestSupport {
 		neighbor = newUser("옆집");
 		householdService.create(neighbor, "옆집");
 		conversation = UUID.randomUUID().toString();
+		java.util.Random random = new java.util.Random();
+		tag = random.ints(4, 0, SYLLABLES.length())
+			.mapToObj(i -> String.valueOf(SYLLABLES.charAt(i)))
+			.collect(java.util.stream.Collectors.joining());
 	}
 
 	@Test
@@ -171,6 +187,48 @@ class ChatIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void findsRecipesForAnIngredientEvenWhenTheModelCallsNoTool() throws Exception {
+		Long shake = recipe(tag + "바나나우유", tag + "바나나", tag + "우유");
+		recipe(tag + "된장국", tag + "된장", tag + "두부");
+		item(owner, tag + "우유", 1, 3);
+		ai.thenReturn("바나나우유를 만들 수 있어요.");
+
+		MvcTestResult result = chat(owner, tag + "바나나로 만들수있는것");
+
+		assertThat(result).bodyJson().extractingPath("$.recipes").asArray().hasSize(1);
+		assertThat(result).bodyJson().extractingPath("$.recipes[0].recipeId").asNumber().isEqualTo(shake.intValue());
+		assertThat(result).bodyJson().extractingPath("$.recipes[0].ownedCount").asNumber().isEqualTo(1);
+		// 작은 모델도 답할 수 있게 찾은 레시피와 지금 냉장고를 지시문에 넣는다
+		assertThat(ai.prompts().getFirst().getContents()).contains(tag + "바나나우유", "재료 2개 중 1개", tag + "우유 1개, 냉장");
+	}
+
+	@Test
+	void saysThereIsNoRecipeInsteadOfMakingOneUp() throws Exception {
+		recipe(tag + "된장국", tag + "된장", tag + "두부");
+		ai.thenReturn("바나나가 들어간 레시피는 아직 없어요.");
+
+		MvcTestResult result = chat(owner, tag + "바나나로 뭐 해먹지?");
+
+		assertThat(result).bodyJson().extractingPath("$.recipes").asArray().isEmpty();
+		assertThat(ai.prompts().getFirst().getContents()).contains(tag + "바나나이(가) 들어간 우리 레시피는 없어요");
+	}
+
+	@Test
+	void findRecipesToolShowsRecipeCardsAndTheFridgeSnapshotHidesOtherHouseholds() throws Exception {
+		Long stew = recipe(tag + "두부찌개", tag + "두부", tag + "대파");
+		item(owner, tag + "두부", 1, 1);
+		item(neighbor, "옆집우유", 1, 0);
+		ai.thenCallTool("findRecipes", "{\"ingredients\":\"%s두부, %s대파\"}".formatted(tag, tag))
+			.thenReturn("두부찌개 어때요?");
+
+		MvcTestResult result = chat(owner, "저녁 뭐가 좋을까");
+
+		assertThat(result).bodyJson().extractingPath("$.recipes[0].recipeId").asNumber().isEqualTo(stew.intValue());
+		assertThat(ai.toolResults()).singleElement().asString().contains(tag + "두부찌개", "재료 2개 중 1개");
+		assertThat(ai.prompts().getFirst().getContents()).contains(tag + "두부 1개").doesNotContain("옆집");
+	}
+
+	@Test
 	void rejectsABadConversationId() {
 		MvcTestResult result = mvc.post()
 			.uri("/api/chat")
@@ -204,6 +262,13 @@ class ChatIntegrationTest extends IntegrationTestSupport {
 		assertThat(result).hasStatus(201);
 		return ((Number) JsonPath.read(result.getResponse().getContentAsString(StandardCharsets.UTF_8), "$.id"))
 			.longValue();
+	}
+
+	private Long recipe(String title, String... ingredients) {
+		List<IngredientLine> lines = Arrays.stream(ingredients)
+			.map(name -> new IngredientLine(null, name + " 1개", name, "1개", BigDecimal.ONE, QuantityUnit.PIECE))
+			.toList();
+		return recipes.save(Recipe.fromPublicDb("chat-" + title, title, "반찬", List.of("만든다."), lines)).getId();
 	}
 
 	private static String sha256() {

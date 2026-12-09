@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,8 @@ import com.fridgebot.inventory.ItemCategory;
 import com.fridgebot.inventory.QuantityUnit;
 import com.fridgebot.inventory.StorageLocation;
 import com.fridgebot.recipe.RecipeNames;
+import com.fridgebot.recipe.RecipeService;
+import com.fridgebot.recipe.RecipeViews;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -37,7 +40,11 @@ class ChatTools {
 
 	static final int MAX_SPENDING_DAYS = 366;
 
+	static final int MAX_RECIPES = 5;
+
 	private final ChatQueries queries;
+
+	private final RecipeService recipeService;
 
 	private volatile ToolCallback[] callbacks;
 
@@ -111,6 +118,60 @@ class ChatTools {
 				: categories.stream().map(CategoryAmount::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
 		return new SpendingSummary(start, end, only == null ? "전체" : label(only), spending.receiptCount(), total,
 				categories);
+	}
+
+	@Tool(description = "재료가 들어간 우리 레시피를 찾는다 (최대 5개, 냉장고에 있는 재료가 많은 것 먼저). 찾은 레시피는 화면에 카드로 보인다. 요리·레시피·메뉴를 물으면 부른다")
+	public List<String> findRecipes(@ToolParam(description = "재료 이름들, 쉼표로. 예: 바나나 또는 두부,대파") String ingredients,
+			ToolContext toolContext) {
+		ChatContext context = ChatContext.from(toolContext);
+		context.countToolCall();
+		List<String> names = ingredients == null ? List.of()
+				: Arrays.stream(ingredients.split("[,，/]")).map(String::strip).filter(n -> !n.isEmpty()).toList();
+		if (names.isEmpty()) {
+			throw new IllegalArgumentException("재료 이름이 필요해요");
+		}
+		return showRecipes(context, names);
+	}
+
+	/** 레시피를 찾아 화면 카드로 두고, 모델에 줄 짧은 설명을 돌려준다 */
+	List<String> showRecipes(ChatContext context, List<String> names) {
+		List<RecipeViews.Summary> found = recipeService.usingIngredients(context.householdId(), names, MAX_RECIPES);
+		context.showRecipes(found.stream()
+			.map(r -> new ChatViews.RecipeCard(r.id(), r.title(), r.ingredientCount(), r.ownedCount()))
+			.toList());
+		if (found.isEmpty()) {
+			return List.of(String.join(", ", names) + "이(가) 들어간 우리 레시피는 없어요");
+		}
+		return found.stream()
+			.map(r -> r.title() + " (재료 " + r.ingredientCount() + "개 중 " + r.ownedCount() + "개가 냉장고에 있음)")
+			.toList();
+	}
+
+	/** 질문에 재료가 없을 때 레시피를 찾을 재료: 유통기한 가까운 것부터 10개 */
+	List<String> fridgeNames(Long householdId) {
+		return queries.items(householdId).stream().map(ChatQueries.Item::name).distinct().limit(10).toList();
+	}
+
+	/** 지시문에 넣는 지금 냉장고 (유통기한 가까운 순, 최대 40개) */
+	String fridgeSnapshot(Long householdId, LocalDate today) {
+		List<ChatQueries.Item> items = queries.items(householdId);
+		if (items.isEmpty()) {
+			return "(비어 있음)";
+		}
+		StringBuilder text = new StringBuilder();
+		items.stream().limit(40).map(i -> info(i, today)).forEach(i -> text.append("- ")
+			.append(i.name())
+			.append(" ")
+			.append(i.quantity())
+			.append(", ")
+			.append(i.location())
+			.append(i.expiresOn() == null ? "" : ", 유통기한 " + i.expiresOn() + " (" + daysLabel(i.daysLeft()) + ")")
+			.append("\n"));
+		return text.toString();
+	}
+
+	private static String daysLabel(long daysLeft) {
+		return daysLeft < 0 ? (-daysLeft) + "일 지남" : daysLeft == 0 ? "오늘까지" : daysLeft + "일 남음";
 	}
 
 	@Tool(description = "사용자가 재료를 먹었다·썼다고 할 때 재고에서 빼는 '제안'을 만든다. 재고는 바로 바뀌지 않고 사용자가 화면 버튼을 눌러야 반영된다. 같은 재료가 여럿이면 유통기한이 가장 가까운 것")

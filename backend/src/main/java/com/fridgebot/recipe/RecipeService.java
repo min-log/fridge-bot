@@ -1,5 +1,7 @@
 package com.fridgebot.recipe;
 
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +18,7 @@ import com.fridgebot.shopping.ShoppingItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.SliceImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -116,6 +119,35 @@ public class RecipeService {
 	private Recipe visible(Long recipeId, Long householdId) {
 		return recipes.findVisible(recipeId, householdId)
 			.orElseThrow(() -> ApiException.notFound("RECIPE_NOT_FOUND", "레시피를 찾을 수 없습니다."));
+	}
+
+	/**
+	 * 이 재료들(같은 말 포함)이 들어간 레시피 (대화에서 "바나나로 뭐 만들어?")
+	 */
+	public List<RecipeViews.Summary> usingIngredients(Long householdId, Collection<String> names, int limit) {
+		Set<String> query = RecipeNames.withSynonyms(names.stream()
+			.map(RecipeNames::canonical)
+			.filter(n -> !n.isEmpty())
+			.collect(Collectors.toSet()));
+		if (query.isEmpty()) {
+			return List.of();
+		}
+		List<Long> ids = recipes.findUsingIngredients(householdId, query, limit * 3);
+		if (ids.isEmpty()) {
+			return List.of();
+		}
+		Map<Long, Recipe> byId = recipes.findAllById(ids)
+			.stream()
+			.collect(Collectors.toMap(Recipe::getId, r -> r));
+		List<RecipeViews.Summary> found = page(householdId,
+				new SliceImpl<>(ids.stream().map(byId::get).toList())).items();
+		// 찾는 재료가 많이 든 상위 limit*3개 안에서, 냉장고에 있는 재료가 많은 것(바로 만들기 쉬운 것) 먼저
+		return found.stream()
+			.sorted(Comparator.comparingInt(RecipeViews.Summary::ownedCount)
+				.reversed()
+				.thenComparing(r -> ids.indexOf(r.id())))
+			.limit(limit)
+			.toList();
 	}
 
 	/** 목록 한 쪽: 레시피마다 재료 중 몇 개가 냉장고에 있는지 함께 */

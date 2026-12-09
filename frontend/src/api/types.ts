@@ -293,10 +293,20 @@ export interface ChatAction {
   unit: QuantityUnit
 }
 
+/** 대화 답에 붙는 우리 레시피. 누르면 레시피 화면 */
+export interface ChatRecipe {
+  recipeId: number
+  title: string
+  ingredientCount: number
+  /** 냉장고에 있는 재료 수 */
+  ownedCount: number
+}
+
 /** POST /api/chat */
 export interface ChatAnswer {
   text: string
   actions: ChatAction[]
+  recipes: ChatRecipe[]
   /** AI: 도구로 확인해 답함, FALLBACK: 지금은 답할 수 없음 */
   source: 'AI' | 'FALLBACK'
 }

@@ -5,6 +5,7 @@ import { api } from '../api/client'
 import { unitLabels } from '../api/labels'
 import { keys } from '../api/queries'
 import type { ChatAction, ChatAnswer, InventoryItem, RecommendationResult } from '../api/types'
+import { backToChat } from '../chat/backLink'
 import { TofuBubble, UserBubble } from '../chat/Bubbles'
 import { FRIDGE_CHAT_KEY, newFridgeChat, resetFridgeChat, type FridgeChat, type FridgeMessage } from '../chat/fridgeChat'
 import { RecommendAnswer } from '../chat/RecommendAnswer'
@@ -189,6 +190,25 @@ function TofuAnswer({ message, onDone }: { message: Exclude<FridgeMessage, { rol
             식비 보기
           </Link>
         </span>
+      )}
+      {answer.recipes.length > 0 && (
+        <ul aria-label="찾은 레시피" className="space-y-2">
+          {answer.recipes.map((recipe) => (
+            <li key={recipe.recipeId}>
+              <Link
+                to={`/recipes/${recipe.recipeId}`}
+                state={backToChat('/chat')}
+                aria-label={`${recipe.title} (${recipe.ingredientCount}개 중 ${recipe.ownedCount}개 있어요)`}
+                className="flex items-center gap-3 rounded-xl bg-[#f4f4f2] p-3"
+              >
+                <span className="min-w-0 flex-1 truncate font-semibold">{recipe.title}</span>
+                <span className="shrink-0 text-xs font-semibold text-[#8a8a85]">
+                  {recipe.ingredientCount}개 중 {recipe.ownedCount}개 있어요 ›
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
       {answer.actions.length > 0 && (
         <ul aria-label="제안" className="space-y-2">

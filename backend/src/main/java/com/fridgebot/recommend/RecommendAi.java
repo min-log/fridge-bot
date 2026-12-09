@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import com.fridgebot.ai.AiCallException;
@@ -40,6 +41,7 @@ class RecommendAi {
 			주어진 후보 레시피 중에서만 3개를 골라. 후보에 없는 요리를 만들지 마.
 			유통기한이 가까운 재료를 쓰는 레시피, 가진 재료가 많고 모자란 재료가 적은 레시피를 먼저 골라.
 			이유는 한 문장, 40자 안팎의 친근한 존댓말(~해요)로 써. 어떤 재료를 쓰는지 꼭 말해.
+			번호는 id에만 써. 이유에는 번호를 쓰지 말고 요리 이름이나 재료로 말해.
 			JSON으로만 답해: {"picks":[{"id":레시피번호,"reason":"이유"}]}""";
 
 	static final Map<String, Object> SCHEMA = Map.of("type", "object", "properties",
@@ -88,6 +90,14 @@ class RecommendAi {
 		return text.toString();
 	}
 
+	/** 사용자는 번호를 모른다: "번호 7의 된장국" → "된장국" */
+	private static final Pattern NUMBER = Pattern.compile(
+			"(레시피\\s*)?번호\\s*\\d+\\s*번?\\s*(의|인|은|는|이|가|을|를)?\\s*|\\d+\\s*번\\s*레시피(의|인|은|는|이|가|을|를)?\\s*");
+
+	static String reason(String raw) {
+		return NUMBER.matcher(raw).replaceAll("").strip();
+	}
+
 	/** 후보에 있는 번호만, 겹치지 않게, 이유가 있는 것만 3개까지. 작은 모델의 형식 흔들림은 너그럽게 읽는다 */
 	Map<Long, String> picks(String text, Set<Long> allowed) {
 		if (text == null || text.isBlank()) {
@@ -106,7 +116,7 @@ class RecommendAi {
 		array.forEach(nodes::add);
 		for (JsonNode node : nodes) {
 			long id = node.path("id").asLong(-1);
-			String reason = node.path("reason").asString("").strip();
+			String reason = reason(node.path("reason").asString(""));
 			if (!allowed.contains(id) || reason.isEmpty() || picks.containsKey(id)) {
 				continue;
 			}
