@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { keys, menuStatusKey, useMenuStatus } from '../api/queries'
 import type { MenuCandidate, MenuSearchResult, RecommendationResult } from '../api/types'
@@ -9,7 +9,7 @@ import { TopBar } from '../components/Layout'
 import { backToChat } from '../chat/backLink'
 import { TofuBubble, UserBubble } from '../chat/Bubbles'
 import { RecommendAnswer } from '../chat/RecommendAnswer'
-import { CHAT_KEY, resetMenuChat } from '../menus/menuChat'
+import { CHAT_BACK_KEY, CHAT_KEY, menuStartFrom, resetMenuChat } from '../menus/menuChat'
 import { SearchLinks } from '../menus/SearchLinks'
 
 const EXAMPLES = ['집들이 음식', '크리스마스 요리', '초보도 간단한 요리', '맥주 안주']
@@ -33,6 +33,9 @@ export default function MenuChatPage() {
   const queryClient = useQueryClient()
   // initialData라 처음 열 때 queryFn이 돌지 않는다: 들어오자마자 넣은 말을 빈 목록으로 덮지 않게
   const messages = useQuery({ queryKey: CHAT_KEY, queryFn: () => [] as Message[], initialData: [] as Message[], staleTime: Infinity, gcTime: Infinity }).data
+  const location = useLocation()
+  const navigate = useNavigate()
+  const startQuestion = menuStartFrom(location.state)
   const [text, setText] = useState('')
   const bottom = useRef<HTMLDivElement>(null)
   const pending = messages.some((m) => m.role === 'tofu' && m.status === 'pending')
@@ -59,10 +62,12 @@ export default function MenuChatPage() {
       .catch((error: unknown) => answer({ id: id + 1, role: 'tofu', status: 'error', text: errorMessage(error) }))
   }
 
-  const ask = (question: string) => {
+  /** 물었으면 true. 입력칸은 부른 쪽에서 비운다 (들어오자마자 묻는 경우 effect 안에서 상태를 바꾸지 않게) */
+  const ask = (question: string): boolean => {
     const q = question.trim()
-    if (q.length < 2 || busy) return
-    setText('')
+    // 들어오자마자 묻는 경우 StrictMode에서 두 번 불려도 한 번만: 캐시로 확인한다
+    const waiting = queryClient.getQueryData<Message[]>(CHAT_KEY)?.some((m) => m.role === 'tofu' && m.status === 'pending')
+    if (q.length < 2 || busy || waiting) return false
     const id = Date.now()
     update((prev) => [...prev, { id, role: 'user', text: q }, { id: id + 1, role: 'tofu', status: 'pending' }])
     const answer = (message: Message) => update((prev) => prev.map((m) => (m.id === id + 1 ? message : m)))
@@ -73,16 +78,31 @@ export default function MenuChatPage() {
         // 한도에 막혔으면 화면을 닫힌 상태로 바꾼다
         if (error instanceof ApiError && error.code === 'MENU_SEARCH_DAILY_LIMIT') void queryClient.invalidateQueries({ queryKey: menuStatusKey })
       })
+    return true
   }
+  // 냉장고 대화의 "메뉴 추천에서 찾아보기"로 들어오면 그 말로 바로 찾고, 닫으면 그 대화로 돌아간다 (한 번만: 상태를 지운다)
+  const fromFridgeChat = useQuery({ queryKey: CHAT_BACK_KEY, queryFn: () => false, initialData: false, staleTime: Infinity, gcTime: Infinity }).data
+  useEffect(() => {
+    if (!startQuestion) return
+    navigate('.', { replace: true, state: null })
+    queryClient.setQueryData(CHAT_BACK_KEY, true)
+    ask(startQuestion)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startQuestion])
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    ask(text)
+    if (ask(text)) setText('')
   }
 
   return (
     <div className="mx-auto flex h-dvh max-w-lg flex-col bg-[#f3f3f1]">
       <header className="shrink-0 px-4 pt-[max(4px,env(safe-area-inset-top))]">
-        <TopBar title="메뉴 추천 받기" onBack={() => resetMenuChat(queryClient)} />
+        <TopBar
+          title="메뉴 추천 받기"
+          back={fromFridgeChat ? { to: '/chat', label: '대화로 돌아가기' } : undefined}
+          onBack={() => resetMenuChat(queryClient)}
+        />
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-3" aria-label="예시 질문">
           <button
             type="button"
@@ -96,7 +116,7 @@ export default function MenuChatPage() {
             <button
               key={example}
               type="button"
-              onClick={() => ask(example)}
+              onClick={() => ask(example) && setText('')}
               disabled={busy}
               className="shrink-0 rounded-full bg-white px-3.5 py-2 text-sm font-semibold ring-1 ring-[#dcdcd8] disabled:opacity-40"
             >

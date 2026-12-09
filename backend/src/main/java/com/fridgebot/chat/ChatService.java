@@ -84,7 +84,7 @@ public class ChatService {
 						break;
 					}
 					history.append(userId, conversationId, question, text.strip());
-					return new ChatViews.Answer(text.strip(), context.actions(), context.recipes(), "AI");
+					return new ChatViews.Answer(text.strip(), context.actions(), context.recipes(), menuQuery(context), "AI");
 				}
 				ToolExecutionResult result = toolCallingManager.executeToolCalls(prompt, response);
 				prompt = new Prompt(result.conversationHistory(), options);
@@ -97,7 +97,12 @@ public class ChatService {
 		catch (RuntimeException ex) {
 			log.warn("대화 도구 실행 실패", ex);
 		}
-		return new ChatViews.Answer(FALLBACK, List.of(), context.recipes(), "FALLBACK");
+		return new ChatViews.Answer(FALLBACK, List.of(), context.recipes(), menuQuery(context), "FALLBACK");
+	}
+
+	/** 요리 질문에 끝까지 우리 레시피를 못 찾았으면 메뉴 추천으로 찾아볼 말 */
+	private static String menuQuery(ChatContext context) {
+		return context.recipes().isEmpty() ? context.menuQuery() : null;
 	}
 
 	/**
@@ -115,7 +120,8 @@ public class ChatService {
 		}
 		List<String> found = tools.showRecipes(context, names);
 		String about = asked.isEmpty() ? "냉장고 재료" : String.join(", ", asked);
-		return context.recipes().isEmpty() ? about + "이(가) 들어간 우리 레시피는 없어요. 없다고 솔직히 말해"
+		context.searchMenusFor(asked.isEmpty() ? question.strip() : String.join(" ", asked) + " 요리");
+		return context.recipes().isEmpty() ? about + "이(가) 들어간 우리 레시피는 없어요. 없다고 솔직히 말하고, 아래 버튼으로 메뉴 추천에서 찾아볼 수 있다고 알려 줘"
 				: about + "로 찾은 우리 레시피 (화면 아래에 카드로 보여):\n- " + String.join("\n- ", found);
 	}
 

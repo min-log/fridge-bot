@@ -86,6 +86,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
 
 		assertThat(result).hasStatusOk();
 		assertThat(result).bodyJson().extractingPath("$.text").isEqualTo("계란이 6개 있어요. 이틀 안에 드세요.");
+		assertThat(result).bodyJson().extractingPath("$.menuQuery").isNull();
 		assertThat(result).bodyJson().extractingPath("$.source").isEqualTo("AI");
 		assertThat(ai.prompts()).hasSize(2);
 		// 달걀=계란으로 찾았고, 모델에는 남은 양·위치·남은 날을 준다
@@ -198,6 +199,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
 		assertThat(result).bodyJson().extractingPath("$.recipes").asArray().hasSize(1);
 		assertThat(result).bodyJson().extractingPath("$.recipes[0].recipeId").asNumber().isEqualTo(shake.intValue());
 		assertThat(result).bodyJson().extractingPath("$.recipes[0].ownedCount").asNumber().isEqualTo(1);
+		assertThat(result).bodyJson().extractingPath("$.menuQuery").isNull();
 		// 작은 모델도 답할 수 있게 찾은 레시피와 지금 냉장고를 지시문에 넣는다
 		assertThat(ai.prompts().getFirst().getContents()).contains(tag + "바나나우유", "재료 2개 중 1개", tag + "우유 1개, 냉장");
 	}
@@ -211,6 +213,8 @@ class ChatIntegrationTest extends IntegrationTestSupport {
 
 		assertThat(result).bodyJson().extractingPath("$.recipes").asArray().isEmpty();
 		assertThat(ai.prompts().getFirst().getContents()).contains(tag + "바나나이(가) 들어간 우리 레시피는 없어요");
+		// 네이버 검색은 하지 않고, 사용자가 누르면 메뉴 추천에서 찾도록 검색어만 준다
+		assertThat(result).bodyJson().extractingPath("$.menuQuery").isEqualTo(tag + "바나나 요리");
 	}
 
 	@Test

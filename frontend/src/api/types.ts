@@ -307,6 +307,8 @@ export interface ChatAnswer {
   text: string
   actions: ChatAction[]
   recipes: ChatRecipe[]
+  /** 요리를 물었는데 우리 레시피가 없을 때 메뉴 추천(네이버 검색)에 넘길 말. 누를 때만 검색한다 */
+  menuQuery?: string | null
   /** AI: 도구로 확인해 답함, FALLBACK: 지금은 답할 수 없음 */
   source: 'AI' | 'FALLBACK'
 }

@@ -9,6 +9,7 @@ import { backToChat } from '../chat/backLink'
 import { TofuBubble, UserBubble } from '../chat/Bubbles'
 import { FRIDGE_CHAT_KEY, newFridgeChat, resetFridgeChat, type FridgeChat, type FridgeMessage } from '../chat/fridgeChat'
 import { RecommendAnswer } from '../chat/RecommendAnswer'
+import { askMenus, resetMenuChat } from '../menus/menuChat'
 import { errorMessage } from '../components/errors'
 import { TopBar } from '../components/Layout'
 
@@ -160,6 +161,7 @@ export default function FridgeChatPage() {
 }
 
 function TofuAnswer({ message, onDone }: { message: Exclude<FridgeMessage, { role: 'user' }>; onDone: (itemId: number) => void }) {
+  const queryClient = useQueryClient()
   if (message.status === 'recommend') return <RecommendAnswer result={message.result} />
   if (message.status === 'pending') {
     return (
@@ -209,6 +211,16 @@ function TofuAnswer({ message, onDone }: { message: Exclude<FridgeMessage, { rol
             </li>
           ))}
         </ul>
+      )}
+      {answer.menuQuery && answer.recipes.length === 0 && (
+        <Link
+          to="/menus"
+          state={askMenus(answer.menuQuery)}
+          onClick={() => resetMenuChat(queryClient)}
+          className="block rounded-xl bg-[#f4f4f2] p-3 text-sm font-semibold text-[#2b5fd9]"
+        >
+          메뉴 추천에서 “{answer.menuQuery}” 찾아보기 ›
+        </Link>
       )}
       {answer.actions.length > 0 && (
         <ul aria-label="제안" className="space-y-2">

@@ -1409,6 +1409,38 @@ describe('레시피', () => {
     expect(await screen.findByText('바나나우유를 만들 수 있어요.')).toBeInTheDocument()
   })
 
+  it('우리 레시피에 없는 요리를 물으면 메뉴 추천에서 찾아보는 링크를 주고, 눌렀을 때만 검색한 뒤 대화로 돌아온다', async () => {
+    const searched: unknown[] = []
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([item()])),
+      http.get('/api/menus/status', () => HttpResponse.json({ available: true, reason: null })),
+      http.post('/api/chat', () =>
+        HttpResponse.json({ text: '바나나가 들어간 레시피는 아직 없어요.', actions: [], recipes: [], menuQuery: '바나나 요리', source: 'AI' }),
+      ),
+      http.post('/api/menus/search', async ({ request }) => {
+        searched.push(await request.json())
+        return HttpResponse.json({ question: '바나나 요리', menus: [{ name: '바나나팬케이크', recipeId: null }], links: [] })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/chat')
+
+    await user.type(await screen.findByRole('textbox', { name: '두부에게 물어보기' }), '바나나로 만들 수 있는 것')
+    await user.click(screen.getByRole('button', { name: '보내기' }))
+    const link = await screen.findByRole('link', { name: /메뉴 추천에서 “바나나 요리” 찾아보기/ })
+    expect(searched).toEqual([])
+
+    await user.click(link)
+    expect(await screen.findByText('바나나팬케이크')).toBeInTheDocument()
+    expect(searched).toEqual([{ question: '바나나 요리' }])
+
+    await user.click(screen.getByRole('link', { name: '대화로 돌아가기' }))
+    expect(await screen.findByText('바나나가 들어간 레시피는 아직 없어요.')).toBeInTheDocument()
+    expect(searched).toHaveLength(1)
+  })
+
   it('두부가 답하지 못하면 냉장고·식비 화면으로 안내하고, 창을 닫았다 열면 새 대화로 시작한다', async () => {
     const ids: string[] = []
     server.use(

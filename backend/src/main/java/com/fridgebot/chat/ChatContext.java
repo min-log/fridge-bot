@@ -25,6 +25,8 @@ final class ChatContext {
 
 	private List<ChatViews.RecipeCard> recipes = List.of();
 
+	private String menuQuery;
+
 	private int toolCalls;
 
 	ChatContext(Long householdId, LocalDate today) {
@@ -68,6 +70,15 @@ final class ChatContext {
 	/** 화면에 카드로 보여 줄 레시피. 마지막으로 찾은 것만 */
 	synchronized void showRecipes(List<ChatViews.RecipeCard> found) {
 		recipes = List.copyOf(found);
+	}
+
+	/** 요리를 물었을 때 메뉴 추천에 넘길 말. 메뉴 찾기 질문의 길이 제한(50자)에 맞춘다 */
+	synchronized void searchMenusFor(String query) {
+		menuQuery = query.length() > 50 ? query.substring(0, 50).strip() : query;
+	}
+
+	synchronized String menuQuery() {
+		return menuQuery;
 	}
 
 	synchronized List<ChatViews.RecipeCard> recipes() {
