@@ -1,5 +1,6 @@
 package com.fridgebot.recipe;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -10,6 +11,8 @@ import com.fridgebot.household.HouseholdService;
 import com.fridgebot.inventory.InventoryItem;
 import com.fridgebot.inventory.InventoryItemRepository;
 import com.fridgebot.inventory.ItemStatus;
+import com.fridgebot.shopping.ShoppingItem;
+import com.fridgebot.shopping.ShoppingItemRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Slice;
@@ -31,6 +34,8 @@ public class RecipeService {
 	private final HouseholdService householdService;
 
 	private final SavedRecipeRepository savedRecipes;
+
+	private final ShoppingItemRepository shoppingItems;
 
 	/** 이름으로 찾기. 빈 검색어면 전체를 이름순으로 */
 	public RecipeViews.Page search(Long userId, String query, int page) {
@@ -67,10 +72,12 @@ public class RecipeService {
 		Long householdId = householdService.requireHouseholdId(userId);
 		Recipe recipe = visible(recipeId, householdId);
 		Set<String> owned = owned(householdId);
+		Set<String> toBuy = Set.copyOf(shoppingItems.todoNames(householdId));
 		List<RecipeViews.Ingredient> ingredients = recipe.getIngredients()
 			.stream()
 			.map(i -> new RecipeViews.Ingredient(i.getSection(), i.getName(), i.getAmountText(), i.getRawText(),
-					RecipeNames.isOwned(i.getNormalizedName(), owned)))
+					RecipeNames.isOwned(i.getNormalizedName(), owned),
+					i.getName() != null && toBuy.contains(ShoppingItem.key(i.getName()))))
 			.toList();
 		int named = (int) ingredients.stream().filter(i -> i.name() != null).count();
 		int ownedCount = (int) ingredients.stream().filter(i -> i.name() != null && i.owned()).count();
@@ -79,6 +86,22 @@ public class RecipeService {
 				attribution, ingredients, named, ownedCount, recipe.stepList(),
 				recipe.getSourceUrls() == null ? List.of() : recipe.getSourceUrls(),
 				savedRecipes.existsById(new SavedRecipe.Key(householdId, recipeId)));
+	}
+
+	/**
+	 * 장보기에 담을 재료: 이름을 나눈 줄 중 냉장고에 없는 것. 같은 재료가 두 번 나오면 한 번만.
+	 * 호출하는 쪽의 트랜잭션 안에서 부른다 (재료는 지연 로딩)
+	 */
+	public RecipeViews.Missing missingIngredients(Long householdId, Long recipeId) {
+		Recipe recipe = visible(recipeId, householdId);
+		Set<String> owned = owned(householdId);
+		Map<String, RecipeViews.MissingIngredient> byKey = new LinkedHashMap<>();
+		recipe.getIngredients()
+			.stream()
+			.filter(i -> i.getName() != null && !RecipeNames.isOwned(i.getNormalizedName(), owned))
+			.forEach(i -> byKey.putIfAbsent(ShoppingItem.key(i.getName()), new RecipeViews.MissingIngredient(i.getName(),
+					i.getAmountText(), i.getQuantity(), i.getUnit())));
+		return new RecipeViews.Missing(recipe.getId(), recipe.getTitle(), List.copyOf(byKey.values()));
 	}
 
 	/** "별로였어요": AI가 정리한 레시피를 숨긴다 (공용 레시피라 모든 가구에서 숨는다) */

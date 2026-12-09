@@ -998,6 +998,7 @@ describe('레시피', () => {
       signedIn(),
       http.get('/api/me', () => HttpResponse.json(me())),
       http.get('/api/items', () => HttpResponse.json([])),
+      http.get('/api/menus/status', () => HttpResponse.json({ available: true, reason: null })),
       http.post('/api/menus/search', async ({ request }) => {
         asked = await request.json()
         return HttpResponse.json({
@@ -1066,6 +1067,7 @@ describe('레시피', () => {
       signedIn(),
       http.get('/api/me', () => HttpResponse.json(me())),
       http.get('/api/items', () => HttpResponse.json([])),
+      http.get('/api/menus/status', () => HttpResponse.json({ available: true, reason: null })),
       http.post('/api/menus/search', () => {
         searches += 1
         return searches === 1
@@ -1140,5 +1142,120 @@ describe('레시피', () => {
     await waitFor(() => expect(again).toHaveAttribute('aria-pressed', 'true'))
     await user.click(again)
     await waitFor(() => expect(saved.has(7)).toBe(false))
+  })
+
+  it('레시피의 없는 재료를 장보기에 담고, 산 것을 체크해 두었다가 냉장고에 넣으면 목록에서 빠진다', async () => {
+    let stored: unknown = null
+    type Row = { id: number; name: string; amountText: string | null; recipeId: number | null; recipeTitle: string | null; status: 'TODO' | 'BOUGHT'; version: number }
+    let rows: Row[] = []
+    const checked: unknown[] = []
+    const ingredient = (name: string, amountText: string, owned: boolean) => ({
+      section: null, name, amountText, rawText: `${name} ${amountText}`, owned,
+      inShoppingList: rows.some((r) => r.status === 'TODO' && r.name === name),
+    })
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([])),
+      http.get('/api/recipes/9', () =>
+        HttpResponse.json({
+          id: 9, title: '계란감자국', category: '국', source: 'PUBLIC_DB', attribution: null,
+          ingredients: [ingredient('감자', '1개', true), ingredient('계란', '2개', false), ingredient('대파', '1/3대', false)],
+          ingredientCount: 3, ownedCount: 1, steps: ['끓인다.'], sourceUrls: [], saved: false,
+        }),
+      ),
+      http.post('/api/recipes/9/cook', () => {
+        const added: Row[] = [
+          { id: 1, name: '계란', amountText: '2개', recipeId: 9, recipeTitle: '계란감자국', status: 'TODO', version: 0 },
+          { id: 2, name: '대파', amountText: '1/3대', recipeId: 9, recipeTitle: '계란감자국', status: 'TODO', version: 0 },
+        ]
+        rows = added
+        return HttpResponse.json({ added, alreadyInList: 0 })
+      }),
+      http.get('/api/shopping-items', () =>
+        HttpResponse.json({ toBuy: rows.filter((r) => r.status === 'TODO'), bought: rows.filter((r) => r.status === 'BOUGHT') }),
+      ),
+      http.post('/api/shopping-items/store', async ({ request }) => {
+        stored = await request.json()
+        rows = rows.filter((r) => r.status !== 'BOUGHT')
+        return HttpResponse.json({ items: [item({ id: 50, name: '계란', category: 'EGG', quantity: 2 })], added: { 50: 2 } })
+      }),
+      http.post('/api/shopping-items/:id/check', async ({ params, request }) => {
+        checked.push(await request.json())
+        rows = rows.map((r) => (r.id === Number(params.id) ? { ...r, status: 'BOUGHT', version: 1 } : r))
+        return HttpResponse.json(rows.find((r) => r.id === Number(params.id)))
+      }),
+    )
+    const user = userEvent.setup()
+    const page = renderApp('/recipes/9')
+
+    await user.click(await within(page.container).findByRole('button', { name: '없는 재료 2개 장보기에 담기' }))
+    expect(await within(page.container).findByText('2개를 장보기 목록에 담았어요')).toBeInTheDocument()
+    // 담은 재료는 "장보기"로 바뀌고, 더 담을 것이 없으면 버튼이 사라진다
+    await waitFor(() => expect(within(page.container).getAllByText('장보기')).toHaveLength(2))
+    expect(within(page.container).queryByRole('button', { name: /장보기에 담기/ })).not.toBeInTheDocument()
+
+    await user.click(within(page.container).getByRole('link', { name: '장보기 목록 보기' }))
+    const toBuy = await within(page.container).findByRole('region', { name: '살 것' })
+    expect(within(toBuy).getAllByRole('link', { name: '계란감자국' })).toHaveLength(2)
+    await user.click(within(toBuy).getByRole('checkbox', { name: '계란 샀음' }))
+
+    const bought = await within(page.container).findByRole('region', { name: '산 것' })
+    expect(within(bought).getByRole('checkbox', { name: '계란 샀음' })).toHaveAttribute('aria-checked', 'true')
+    expect(checked).toEqual([{ version: 0 }])
+    // 체크만으로는 냉장고에 넣지 않는다
+    expect(stored).toBeNull()
+
+    await user.click(within(bought).getByRole('button', { name: '산 것 1개 냉장고에 넣기' }))
+    expect(await screen.findByRole('heading', { name: '냉장고에 1개 쏙 넣었어요' })).toBeInTheDocument()
+    expect(stored).toEqual({ items: [{ id: 1, version: 1 }] })
+    expect(rows.map((r) => r.name)).toEqual(['대파'])
+  })
+
+  it('오늘 메뉴 찾기 한도를 다 쓰면 질문을 받지 않고 레시피 이름으로 찾게 한다', async () => {
+    let searched = false
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([])),
+      http.get('/api/menus/status', () => HttpResponse.json({ available: false, reason: 'DAILY_LIMIT' })),
+      http.post('/api/menus/search', () => {
+        searched = true
+        return HttpResponse.json({ question: '', menus: [], links: [] })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/menus')
+
+    expect(await screen.findByText(/오늘 메뉴 찾기 횟수를 다 썼어요/)).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: '어떤 메뉴를 찾을까요' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '보내기' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '집들이 음식' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: '집들이 음식' }))
+    expect(searched).toBe(false)
+    expect(screen.getByRole('link', { name: '레시피 이름으로 찾아보기' })).toHaveAttribute('href', '/recipes')
+  })
+
+  it('메뉴 추천 창을 닫았다 다시 열면 이전 대화가 지워진다', async () => {
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([])),
+      http.get('/api/menus/status', () => HttpResponse.json({ available: true, reason: null })),
+      http.post('/api/menus/search', () =>
+        HttpResponse.json({ question: '맥주 안주', menus: [{ name: '감바스', recipeId: 4 }], links: [] }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderApp('/')
+
+    await user.click(await screen.findByRole('button', { name: /메뉴 추천 받기/ }))
+    await user.click(await screen.findByRole('button', { name: '맥주 안주' }))
+    expect(await screen.findByRole('link', { name: /감바스/ })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('link', { name: '냉장고로 돌아가기' }))
+    await user.click(await screen.findByRole('button', { name: /메뉴 추천 받기/ }))
+    expect(await screen.findByText(/어떤 메뉴를 찾을까요\? 상황을 말해 주면/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /감바스/ })).not.toBeInTheDocument()
   })
 })

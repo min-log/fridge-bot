@@ -26,6 +26,13 @@ public final class MenuViews {
 	 * @param recipeId 보여 줄 레시피. 만들지 못했으면 null이고 links만 보여 준다
 	 * @param generated 이번에 AI가 새로 정리했는지
 	 */
+	/**
+	 * @param available 지금 메뉴 찾기를 쓸 수 있는지
+	 * @param reason 쓸 수 없는 이유: DAILY_LIMIT(오늘 검색 한도를 다 씀), NOT_CONFIGURED(검색 키 없음)
+	 */
+	public record Status(boolean available, String reason) {
+	}
+
 	public record Resolved(String menuName, Long recipeId, boolean generated, List<Link> links) {
 	}
 

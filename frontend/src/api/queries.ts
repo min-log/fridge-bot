@@ -2,9 +2,9 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { useState } from 'react'
 import { api } from './client'
 import type {
-  ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MenuResolved, MenuSearchResult, MonthlySpending, NewItem,
+  AddedFromRecipe, ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MenuResolved, MenuSearchResult, MenuStatus, MonthlySpending, NewItem,
   Receipt, ReceiptAccepted,
-  ReceiptConfirmed, RecipeDetail, RecipePage, StorageLocation,
+  ReceiptConfirmed, RecipeDetail, RecipePage, ShoppingItem, ShoppingList, StorageLocation, StoredFromShopping,
 } from './types'
 
 export const keys = {
@@ -17,6 +17,7 @@ export const keys = {
   recipes: (q: string) => ['recipes', q] as const,
   recipe: (id: number) => ['recipe', id] as const,
   savedRecipes: ['recipes-saved'] as const,
+  shopping: ['shopping'] as const,
 }
 
 export function useMe() {
@@ -241,4 +242,64 @@ export function useToggleSaved(id: number) {
     },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.savedRecipes }),
   })
+}
+
+/** 장보기 목록 (가구 단위) */
+export function useShoppingList() {
+  return useQuery({ queryKey: keys.shopping, queryFn: () => api<ShoppingList>('GET', '/api/shopping-items') })
+}
+
+/** 장보기가 바뀌면 레시피 화면의 "장보기" 표시도 바뀐다 */
+const afterShoppingChange = (qc: ReturnType<typeof useQueryClient>) =>
+  Promise.all([qc.invalidateQueries({ queryKey: keys.shopping }), qc.invalidateQueries({ queryKey: ['recipe'] })])
+
+/** 레시피에서 냉장고에 없는 재료를 장보기에 담는다 */
+export function useAddFromRecipe(recipeId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<AddedFromRecipe>('POST', `/api/recipes/${recipeId}/cook`),
+    onSuccess: () => afterShoppingChange(qc),
+  })
+}
+
+export function useAddShoppingItem() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (name: string) => api<ShoppingItem>('POST', '/api/shopping-items', { name }),
+    onSuccess: () => afterShoppingChange(qc),
+  })
+}
+
+/** 산 것으로 체크 / 취소. 냉장고에는 아직 넣지 않는다 (ADR 0026) */
+export function useToggleBought() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ item, bought }: { item: ShoppingItem; bought: boolean }) =>
+      api<ShoppingItem>('POST', `/api/shopping-items/${item.id}/${bought ? 'check' : 'uncheck'}`, { version: item.version }),
+    onSettled: () => afterShoppingChange(qc),
+  })
+}
+
+/** 산 것을 냉장고에 넣고 장보기 목록에서 뺀다 */
+export function useStoreBought() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (items: ShoppingItem[]) =>
+      api<StoredFromShopping>('POST', '/api/shopping-items/store', { items: items.map(({ id, version }) => ({ id, version })) }),
+    onSettled: () => Promise.all([afterShoppingChange(qc), qc.invalidateQueries({ queryKey: keys.allItems })]),
+  })
+}
+
+export function useDeleteShoppingItem() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (item: ShoppingItem) => api<void>('DELETE', `/api/shopping-items/${item.id}?version=${item.version}`),
+    onSettled: () => afterShoppingChange(qc),
+  })
+}
+
+/** 메뉴 찾기를 지금 쓸 수 있는지. 오늘 검색 한도를 다 쓰면 닫힌다 (자정에 다시 열림) */
+export const menuStatusKey = ['menu-status'] as const
+export function useMenuStatus() {
+  return useQuery({ queryKey: menuStatusKey, queryFn: () => api<MenuStatus>('GET', '/api/menus/status'), staleTime: 60_000 })
 }

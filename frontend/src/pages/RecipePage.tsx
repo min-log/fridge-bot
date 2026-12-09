@@ -1,5 +1,5 @@
-import { useNavigate, useParams } from 'react-router'
-import { useRecipe, useReportRecipe, useToggleSaved } from '../api/queries'
+import { Link, useNavigate, useParams } from 'react-router'
+import { useAddFromRecipe, useRecipe, useReportRecipe, useToggleSaved } from '../api/queries'
 import type { RecipeDetail, RecipeIngredient } from '../api/types'
 import { SubPage } from '../components/Layout'
 import { Button, ErrorText } from '../components/ui'
@@ -61,6 +61,7 @@ function RecipeBody({ recipe }: { recipe: RecipeDetail }) {
             </ul>
           </div>
         ))}
+        <ToShoppingList recipe={recipe} />
       </section>
 
       <section aria-label="만드는 법" className="mt-6">
@@ -79,6 +80,37 @@ function RecipeBody({ recipe }: { recipe: RecipeDetail }) {
 
       {recipe.attribution && <p className="mt-8 text-xs text-[#8a8a85]">출처: {recipe.attribution}</p>}
       {recipe.source === 'GENERATED' && <Generated recipe={recipe} />}
+    </div>
+  )
+}
+
+/**
+ * 냉장고에 없는 재료를 한 번에 장보기 목록에 담는다 (설계 2.9).
+ * 이미 담긴 재료는 다시 담지 않고, 다 담겼으면 목록으로 가는 길만 보여 준다
+ */
+function ToShoppingList({ recipe }: { recipe: RecipeDetail }) {
+  const add = useAddFromRecipe(recipe.id)
+  const toAdd = recipe.ingredients.filter((i) => i.name && !i.owned && !i.inShoppingList).length
+  const inList = recipe.ingredients.some((i) => i.inShoppingList)
+  const added = add.data?.added.length ?? 0
+  return (
+    <div className="mt-4 space-y-2 border-t border-[#f0f0ed] pt-4">
+      {toAdd > 0 && (
+        <Button type="button" className="w-full" disabled={add.isPending} onClick={() => add.mutate()}>
+          {add.isPending ? '담는 중…' : `없는 재료 ${toAdd}개 장보기에 담기`}
+        </Button>
+      )}
+      {add.isSuccess && added > 0 && (
+        <p role="status" className="text-center text-sm font-semibold">
+          {added}개를 장보기 목록에 담았어요
+        </p>
+      )}
+      {(inList || add.isSuccess) && (
+        <Link to="/shopping" className="flex h-10 items-center justify-center text-sm font-semibold text-[#4a4a46] underline">
+          장보기 목록 보기
+        </Link>
+      )}
+      <ErrorText error={add.error} />
     </div>
   )
 }
@@ -136,6 +168,8 @@ function IngredientRow({ ingredient }: { ingredient: RecipeIngredient }) {
       </span>
       {ingredient.owned ? (
         <span className="shrink-0 rounded-full bg-[#111111] px-2 py-0.5 text-xs font-semibold text-white">있음</span>
+      ) : ingredient.inShoppingList ? (
+        <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-[#4a4a46] ring-1 ring-[#dcdcd8]">장보기</span>
       ) : (
         <span className="shrink-0 rounded-full bg-[#f4f4f2] px-2 py-0.5 text-xs font-semibold text-[#8a8a85]">없음</span>
       )}

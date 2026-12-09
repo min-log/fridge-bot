@@ -1,9 +1,11 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { entries, locationLabels } from '../api/labels'
 import { useItems, useMe } from '../api/queries'
 import type { InventoryItem, StorageLocation } from '../api/types'
 import { ErrorText } from '../components/ui'
+import { resetMenuChat } from '../menus/menuChat'
 import Wordmark from '../components/Wordmark'
 import ItemRow from './ItemRow'
 import { itemLook } from './itemLook'
@@ -13,7 +15,7 @@ import Tofu, { TofuFace } from './Tofu'
 import { tofuBubble, URGENT_DAYS, type DoorPhase } from './tofuLines'
 import { useFridgeDoor } from './useFridgeDoor'
 
-type Panel = 'shop' | 'settings' | 'chat' | null
+type Panel = 'settings' | 'chat' | null
 
 // 하단 버튼 영역 높이와 바닥 높이. 냉장고·두부·목록 위치를 모두 여기에 맞춘다
 const BAR = '92px'
@@ -30,6 +32,7 @@ const SHRINK_MS = 200
 export default function FridgePage() {
   const me = useMe()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const items = useItems()
   const door = useFridgeDoor()
   const [panel, setPanel] = useState<Panel>(null)
@@ -80,7 +83,7 @@ export default function FridgePage() {
         <nav className="flex gap-1.5" aria-label="바로가기">
           <IconButton label="재료 담기" onClick={() => navigate('/items/add')} icon={<PlusIcon />} />
           <IconButton label="찜한 레시피" onClick={() => navigate('/recipes/saved')} icon={<HeartIcon />} />
-          <IconButton label="장보기 목록" onClick={() => setPanel('shop')} icon={<CartIcon />} />
+          <IconButton label="장보기 목록" onClick={() => navigate('/shopping')} icon={<CartIcon />} />
           <IconButton label="설정" onClick={() => setPanel('settings')} icon={<GearIcon />} />
         </nav>
       </header>
@@ -194,7 +197,10 @@ export default function FridgePage() {
         ) : (
           <button
             type="button"
-            onClick={() => navigate('/menus')}
+            onClick={() => {
+              resetMenuChat(queryClient)
+              navigate('/menus')
+            }}
             className="flex h-14 flex-[1.25] items-center justify-center gap-2 rounded-2xl bg-[#111111] text-[15px] font-bold text-white"
           >
             <SparkleIcon />
@@ -203,11 +209,6 @@ export default function FridgePage() {
         )}
       </div>
 
-      {panel === 'shop' && (
-        <Sheet title="장보기 목록" onClose={close}>
-          <ComingSoon lines={['레시피에 모자란 재료를 담아요', '체크하면 냉장고에 바로 들어가요']} />
-        </Sheet>
-      )}
       {panel === 'chat' && (
         <Sheet title="오늘 뭐 해먹지?" subtitle={`냉장고 재료 ${all.length}개를 보고 골라 줘요`} icon={<TofuFace />} onClose={close}>
           <ComingSoon lines={['두부에게 편하게 물어보면 메뉴를 골라 줘요', '예: "두부로 10분 안에 되는 거"']} />

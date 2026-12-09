@@ -7,6 +7,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -101,6 +102,12 @@ public class InventoryService {
 	@Transactional
 	public InventoryItemView create(Long userId, NewItem request) {
 		return create(userId, request, null);
+	}
+
+	/** 이 이름으로 마지막에 담은 재고 (장보기에서 산 재료의 분류·보관 위치를 이전처럼 맞추는 데 쓴다) */
+	@Transactional(readOnly = true)
+	public Optional<InventoryItem> lastWithName(Long householdId, String name) {
+		return itemRepository.findFirstByHouseholdIdAndNameOrderByIdDesc(householdId, name.strip());
 	}
 
 	private InventoryItemView create(Long userId, NewItem request, Long receiptId) {

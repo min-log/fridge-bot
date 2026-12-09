@@ -26,6 +26,8 @@ public interface InventoryItemRepository
 			Long householdId, ItemStatus status, String name, ItemCategory category, QuantityUnit unit,
 			StorageLocation location, LocalDate expiresOn);
 
+	Optional<InventoryItem> findFirstByHouseholdIdAndNameOrderByIdDesc(Long householdId, String name);
+
 	default List<InventoryItem> search(Long householdId, ItemStatus status, StorageLocation location,
 			LocalDate expiresOnOrBefore) {
 		Specification<InventoryItem> spec = (root, query, cb) -> cb.and(

@@ -172,6 +172,8 @@ export interface RecipeIngredient {
   amountText: string | null
   rawText: string
   owned: boolean
+  /** 장보기 목록에 살 것으로 담겨 있는지 */
+  inShoppingList: boolean
 }
 
 /** GET /api/recipes/{id} */
@@ -215,4 +217,47 @@ export interface MenuResolved {
   recipeId: number | null
   generated: boolean
   links: SearchLink[]
+}
+
+export type ShoppingStatus = 'TODO' | 'BOUGHT'
+
+/** 장보기 항목 */
+export interface ShoppingItem {
+  id: number
+  name: string
+  /** 화면에 보일 양 ("1/6개", "약간"). 없으면 null */
+  amountText: string | null
+  recipeId: number | null
+  /** 레시피에서 담았으면 그 레시피 이름 */
+  recipeTitle: string | null
+  /** TODO 살 것, BOUGHT 산 것으로 체크함 (냉장고에 넣기 전) */
+  status: ShoppingStatus
+  version: number
+}
+
+/** GET /api/shopping-items */
+export interface ShoppingList {
+  toBuy: ShoppingItem[]
+  /** 산 것으로 체크했고 아직 냉장고에 넣지 않은 것 (체크한 순) */
+  bought: ShoppingItem[]
+}
+
+/** POST /api/shopping-items/store: 냉장고에 넣은 재고와 재고마다 이번에 늘어난 양 */
+export interface StoredFromShopping {
+  items: InventoryItem[]
+  added: Record<number, number>
+}
+
+/** POST /api/recipes/{id}/cook */
+export interface AddedFromRecipe {
+  added: ShoppingItem[]
+  /** 이미 살 것으로 담겨 있어 건너뛴 재료 수 */
+  alreadyInList: number
+}
+
+/** GET /api/menus/status: 메뉴 찾기를 지금 쓸 수 있는지 */
+export interface MenuStatus {
+  available: boolean
+  /** DAILY_LIMIT: 오늘 검색 한도를 다 씀, NOT_CONFIGURED: 검색 키 없음 */
+  reason: 'DAILY_LIMIT' | 'NOT_CONFIGURED' | null
 }

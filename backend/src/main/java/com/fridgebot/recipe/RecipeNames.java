@@ -43,7 +43,8 @@ public final class RecipeNames {
 		return owned.stream().anyMatch(item -> item.length() >= 2 && name.endsWith(item));
 	}
 
-	private static String canonical(String name) {
+	/** 비교에 쓰는 이름: 띄어쓰기를 빼고 같은 말(달걀=계란)을 하나로 (장보기 목록의 겹침 판단에도 쓴다) */
+	public static String canonical(String name) {
 		String normalized = normalize(name);
 		return SYNONYMS.getOrDefault(normalized, normalized);
 	}

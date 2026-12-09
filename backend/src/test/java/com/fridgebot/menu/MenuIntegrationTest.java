@@ -2,9 +2,12 @@ package com.fridgebot.menu;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Clock;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
 
+import com.fridgebot.common.TimeConfig;
 import com.fridgebot.household.HouseholdService;
 import com.fridgebot.menu.NaverSearch.SearchResult;
 import com.fridgebot.recipe.Recipe;
@@ -16,6 +19,7 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -38,6 +42,15 @@ class MenuIntegrationTest extends IntegrationTestSupport {
 
 	@Autowired
 	RecipeRepository recipes;
+
+	@Autowired
+	StringRedisTemplate redis;
+
+	@Autowired
+	NaverQuota quota;
+
+	@Autowired
+	Clock clock;
 
 	Long owner;
 
@@ -114,6 +127,38 @@ class MenuIntegrationTest extends IntegrationTestSupport {
 			.extractingPath("$.code")
 			.isEqualTo("MENU_SEARCH_UNAVAILABLE");
 		assertThat(post("/api/menus/search", "{\"question\":\"a\"}")).hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	void closesMenuSearchForTheDayOnceTheNaverLimitIsUsed() {
+		String key = NaverQuota.PREFIX + TimeConfig.today(clock).format(DateTimeFormatter.BASIC_ISO_DATE);
+		String dish = "고추장불고기" + tag;
+		Long recipeId = recipes.save(Recipe.fromPublicDb("menu-" + tag, dish, "반찬", List.of("볶는다."), List.of()))
+			.getId();
+		assertThat(get("/api/menus/status")).bodyJson().extractingPath("$.available").isEqualTo(true);
+		try {
+			redis.opsForValue().set(key, String.valueOf(quota.dailyLimit()));
+
+			assertThat(get("/api/menus/status")).bodyJson().isLenientlyEqualTo("""
+					{"available":false,"reason":"DAILY_LIMIT"}""");
+			MvcTestResult search = post("/api/menus/search", "{\"question\":\"주말 요리" + tag + "\"}");
+			assertThat(search).hasStatus(HttpStatus.TOO_MANY_REQUESTS)
+				.bodyJson()
+				.extractingPath("$.code")
+				.isEqualTo("MENU_SEARCH_DAILY_LIMIT");
+			assertThat(post("/api/menus/resolve", "{\"menuName\":\"없는요리" + tag + "\"}"))
+				.hasStatus(HttpStatus.TOO_MANY_REQUESTS);
+			assertThat(naver.queries()).as("네이버를 부르지 않는다").isEmpty();
+			assertThat(ai.prompts()).as("AI도 부르지 않는다").isEmpty();
+			// 우리 레시피가 있는 메뉴는 검색 없이 연다
+			assertThat(post("/api/menus/resolve", "{\"menuName\":\"" + dish + "\"}")).bodyJson()
+				.extractingPath("$.recipeId")
+				.asNumber()
+				.isEqualTo(recipeId.intValue());
+		}
+		finally {
+			redis.delete(key);
+		}
 	}
 
 	@Test

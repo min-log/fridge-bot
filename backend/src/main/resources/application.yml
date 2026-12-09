@@ -86,6 +86,8 @@ app:
   naver:
     # 키는 NAVER_CLIENT_ID·NAVER_CLIENT_SECRET 환경변수. 없으면 메뉴 찾기만 안 된다
     base-url: https://openapi.naver.com
+    # 네이버 검색 API 하루 한도(25,000회, Client ID 하나에 앱 전체)보다 조금 적게. 넘으면 그날 메뉴 찾기를 닫는다
+    daily-limit: 24000
   receipt:
     upload-dir: ${RECEIPT_UPLOAD_DIR}
     image-retention: 90d
