@@ -94,7 +94,8 @@ class OllamaReceiptRecognizerTest {
 		assertThat(sent.get("model").asString()).isEqualTo(MODEL);
 		assertThat(sent.get("stream").asBoolean()).isFalse();
 		assertThat(sent.get("format").get("required").toString()).contains("items", "totalAmount");
-		assertThat(sent.get("options").get("num_ctx").asInt()).isEqualTo(16_384);
+		assertThat(sent.get("options").get("num_ctx").asInt()).isEqualTo(8_192);
+		assertThat(sent.get("keep_alive").asString()).isEqualTo("30m");
 		assertThat(sent.get("options").get("temperature").asDouble()).isZero();
 		JsonNode user = sent.get("messages").get(1);
 		assertThat(user.get("images").get(0).asString()).isEqualTo(Base64.getEncoder().encodeToString(IMAGE));
