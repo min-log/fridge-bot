@@ -1,12 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
 import { api } from '../api/client'
-import { useResolveMenu } from '../api/queries'
-import type { MenuCandidate, MenuSearchResult, SearchLink } from '../api/types'
-import { ErrorText } from '../components/ui'
+import type { MenuCandidate, MenuSearchResult } from '../api/types'
 import { errorMessage } from '../components/errors'
 import { TofuFace } from '../home/Tofu'
+import { SearchLinks } from '../menus/SearchLinks'
 
 const EXAMPLES = ['집들이 음식', '크리스마스 요리', '초보도 간단한 요리', '맥주 안주']
 
@@ -21,7 +20,7 @@ const CHAT_KEY = ['menu-chat'] as const
 
 /**
  * 질문으로 메뉴 찾기 (설계 2.8): 채팅처럼 묻고 두부가 메뉴를 답한다.
- * 메뉴를 누르면 우리 레시피로 가고, 없으면 AI가 정리한 뒤 간다. 정리하지 못하면 참고할 글을 보여 준다
+ * 메뉴를 누르면 우리 레시피로 가고, 없으면 정리 화면으로 가서 AI가 정리하는 동안 기다린다
  */
 export default function MenuChatPage() {
   const queryClient = useQueryClient()
@@ -163,7 +162,7 @@ function TofuAnswer({ message }: { message: Exclude<Message, { role: 'user' }> }
     return (
       <TofuBubble>
         <p>메뉴를 딱 고르지 못했어요. 이 글들을 참고해 보세요.</p>
-        <Links links={links} />
+        <SearchLinks links={links} />
       </TofuBubble>
     )
   }
@@ -179,47 +178,15 @@ function TofuAnswer({ message }: { message: Exclude<Message, { role: 'user' }> }
   )
 }
 
+/** 누르면 바로 다음 화면으로 간다. 우리 레시피가 없으면 그 화면에서 AI가 정리하는 동안 기다린다 */
 function MenuRow({ menu }: { menu: MenuCandidate }) {
-  const navigate = useNavigate()
-  const resolve = useResolveMenu()
-  const open = () => {
-    if (menu.recipeId !== null) return navigate(`/recipes/${menu.recipeId}`)
-    resolve.mutate(menu.name, {
-      onSuccess: (resolved) => {
-        if (resolved.recipeId !== null) navigate(`/recipes/${resolved.recipeId}`)
-      },
-    })
-  }
-  const failed = resolve.data && resolve.data.recipeId === null
+  const to = menu.recipeId !== null ? `/recipes/${menu.recipeId}` : `/menus/${encodeURIComponent(menu.name)}/recipe`
   return (
-    <li className="rounded-xl bg-[#f4f4f2] p-3">
-      <button type="button" onClick={open} disabled={resolve.isPending} className="flex w-full items-center gap-3 text-left">
+    <li>
+      <Link to={to} className="flex w-full items-center gap-3 rounded-xl bg-[#f4f4f2] p-3 text-left">
         <span className="min-w-0 flex-1 truncate font-semibold">{menu.name}</span>
-        <span className="shrink-0 text-xs font-semibold text-[#8a8a85]">
-          {resolve.isPending ? '레시피 정리하는 중…' : menu.recipeId !== null ? '레시피 보기 ›' : 'AI가 정리해요 ›'}
-        </span>
-      </button>
-      <ErrorText error={resolve.error} />
-      {failed && (
-        <div className="mt-2 space-y-1.5">
-          <p className="text-sm text-[#6b6b66]">레시피를 정리하지 못했어요. 이 글들을 참고해 주세요.</p>
-          <Links links={resolve.data.links} />
-        </div>
-      )}
+        <span className="shrink-0 text-xs font-semibold text-[#8a8a85]">{menu.recipeId !== null ? '레시피 보기 ›' : 'AI가 정리해요 ›'}</span>
+      </Link>
     </li>
-  )
-}
-
-function Links({ links }: { links: SearchLink[] }) {
-  return (
-    <ul aria-label="검색 결과" className="space-y-1.5">
-      {links.map((link) => (
-        <li key={link.url}>
-          <a href={link.url} target="_blank" rel="noreferrer" className="block truncate text-sm font-semibold text-[#2b5fd9] underline">
-            {link.title}
-          </a>
-        </li>
-      ))}
-    </ul>
   )
 }

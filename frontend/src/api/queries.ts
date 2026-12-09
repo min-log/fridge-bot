@@ -1,4 +1,5 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { api } from './client'
 import type {
   ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MenuResolved, MenuSearchResult, MonthlySpending, NewItem,
@@ -177,14 +178,32 @@ export function useMenuSearch() {
 }
 
 /** 메뉴 하나 → 우리 레시피, 새로 정리한 레시피, 또는 검색 링크만. 새로 정리했으면 레시피 목록을 다시 읽는다 */
-export function useResolveMenu() {
+/** 메뉴를 정리하기 시작한 때. 화면을 나갔다 와도 진행 막대가 처음부터 다시 차지 않게 메뉴 이름마다 둔다 */
+const resolveStartedAt = new Map<string, number>()
+
+/**
+ * 메뉴의 레시피를 찾고, 없으면 AI가 정리한다 (오래 걸린다).
+ * 쿼리로 두어 StrictMode에서 두 번 그려도 한 번만 부르고, 화면을 나갔다 와도 결과를 이어 받는다.
+ * 실패해도 다시 부르지 않는다: 정리는 일일 한도를 쓰기 때문이다
+ */
+export function useMenuRecipe(menuName: string) {
   const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (menuName: string) => api<MenuResolved>('POST', '/api/menus/resolve', { menuName }),
-    onSuccess: (resolved) => {
+  const query = useQuery({
+    queryKey: ['menu-recipe', menuName],
+    queryFn: async () => {
+      resolveStartedAt.set(menuName, Date.now())
+      const resolved = await api<MenuResolved>('POST', '/api/menus/resolve', { menuName })
       if (resolved.generated) void qc.invalidateQueries({ queryKey: ['recipes'] })
+      return resolved
     },
+    retry: false,
+    staleTime: Infinity,
+    gcTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
   })
+  // 아직 부르기 전(첫 그리기)에는 화면에 온 때를 쓴다
+  const [mountedAt] = useState(() => Date.now())
+  return { ...query, startedAt: resolveStartedAt.get(menuName) ?? mountedAt }
 }
 
 /** "별로였어요": AI가 정리한 레시피를 숨긴다 */

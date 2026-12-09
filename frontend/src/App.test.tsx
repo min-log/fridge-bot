@@ -988,9 +988,12 @@ describe('레시피', () => {
     expect(await screen.findByText("'없는요리' 레시피가 없어요")).toBeInTheDocument()
   })
 
-  it('질문으로 메뉴를 찾고, DB에 없는 메뉴는 AI가 정리한 레시피로 연다', async () => {
+  it('질문으로 메뉴를 찾고, DB에 없는 메뉴는 정리 화면에서 기다린 뒤 AI가 정리한 레시피로 연다', async () => {
     let asked: unknown = null
     let reported = false
+    let resolves = 0
+    let finish: () => void = () => {}
+    const resolving = new Promise<void>((resolve) => (finish = resolve))
     server.use(
       signedIn(),
       http.get('/api/me', () => HttpResponse.json(me())),
@@ -1006,9 +1009,11 @@ describe('레시피', () => {
           links: [{ title: '집들이 음식 추천', url: 'https://blog.example/1' }],
         })
       }),
-      http.post('/api/menus/resolve', () =>
-        HttpResponse.json({ menuName: '밀푀유나베', recipeId: 9, generated: true, links: [] }),
-      ),
+      http.post('/api/menus/resolve', async () => {
+        resolves += 1
+        await resolving
+        return HttpResponse.json({ menuName: '밀푀유나베', recipeId: 9, generated: true, links: [] })
+      }),
       http.get('/api/recipes/9', () =>
         HttpResponse.json({
           id: 9,
@@ -1039,13 +1044,20 @@ describe('레시피', () => {
     expect(asked).toEqual({ question: '집들이 음식' })
     // 내 질문은 말풍선으로 남는다
     expect(within(screen.getByRole('main', { name: '대화' })).getByText('집들이 음식')).toBeInTheDocument()
-    expect(within(menus).getByRole('button', { name: /월남쌈/ })).toHaveTextContent('레시피 보기')
-    await user.click(within(menus).getByRole('button', { name: /밀푀유나베/ }))
+    expect(within(menus).getByRole('link', { name: /월남쌈/ })).toHaveTextContent('레시피 보기')
+    await user.click(within(menus).getByRole('link', { name: /밀푀유나베/ }))
+
+    // 누르자마자 정리 화면으로 가서 진행 막대를 보여 준다. StrictMode여도 한 번만 부른다
+    expect(await screen.findByRole('progressbar', { name: '레시피 정리 중' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '밀푀유나베' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '메뉴 추천으로 돌아가기' })).toHaveAttribute('href', '/menus')
+    finish()
 
     const generated = await screen.findByRole('region', { name: 'AI가 정리한 레시피' })
     expect(within(generated).getByRole('link', { name: 'blog.example/post/1' })).toHaveAttribute('href', 'https://blog.example/post/1')
     await user.click(within(generated).getByRole('button', { name: '별로였어요 (숨기기)' }))
     await waitFor(() => expect(reported).toBe(true))
+    expect(resolves).toBe(1)
   })
 
   it('레시피를 정리하지 못하면 참고할 글을 보여 주고, 메뉴 찾기를 못 쓰면 이유를 알려 준다', async () => {
@@ -1069,15 +1081,16 @@ describe('레시피', () => {
 
     await user.click(await screen.findByRole('button', { name: /메뉴 추천 받기/ }))
     await user.click(await screen.findByRole('button', { name: '맥주 안주' }))
-    await user.click(await screen.findByRole('button', { name: /새우회/ }))
+    await user.click(await screen.findByRole('link', { name: /새우회/ }))
     expect(await screen.findByText('레시피를 정리하지 못했어요. 이 글들을 참고해 주세요.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: '새우회 손질법' })).toHaveAttribute('href', 'https://blog.example/2')
+    await user.click(screen.getByRole('button', { name: '다른 메뉴 고르기' }))
 
     await user.type(screen.getByRole('textbox', { name: '어떤 메뉴를 찾을까요' }), '크리스마스 요리')
     await user.click(screen.getByRole('button', { name: '보내기' }))
     expect(await screen.findByText(/지금은 메뉴를 찾을 수 없어요/)).toBeInTheDocument()
-    // 앞의 대화도 그대로 남아 있다
-    expect(screen.getByRole('link', { name: '새우회 손질법' })).toBeInTheDocument()
+    // 정리 화면에 다녀와도 앞의 대화는 그대로 남아 있다
+    expect(screen.getByRole('link', { name: /새우회/ })).toBeInTheDocument()
   })
 
   it('레시피 화면에서 찜하면 홈의 찜한 레시피 목록에서 다시 볼 수 있고, 취소하면 빠진다', async () => {

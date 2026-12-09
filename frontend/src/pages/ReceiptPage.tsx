@@ -6,6 +6,7 @@ import { categoryLabels, unitLabels } from '../api/labels'
 import { useConfirmReceipt, useReceipt, useRetryReceipt } from '../api/queries'
 import type { ConfirmItem, Receipt } from '../api/types'
 import { SubPage } from '../components/Layout'
+import { TimedProgress } from '../components/TimedProgress'
 import { Button, ErrorText } from '../components/ui'
 import Tofu from '../home/Tofu'
 import { loadIngredients } from '../items/commonItems'
@@ -81,7 +82,13 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
       <div className="flex flex-col items-center py-10 text-center" role="status">
         <Tofu size={120} />
         <p className="mt-4 text-lg font-bold">두부가 영수증을 읽고 있어요</p>
-        <ReadingProgress since={receipt.createdAt} />
+        <TimedProgress
+          startedAt={Date.parse(receipt.createdAt)}
+          typicalSeconds={TYPICAL_SECONDS}
+          label="영수증 읽는 중"
+          doing="읽는 중"
+          typicalHint="보통 1분 안에 끝나요"
+        />
         <p className="mt-3 text-sm text-[#6b6b66]">다 읽을 때까지 이 화면에 있어 주세요. 나가면 읽기를 멈춰요.</p>
       </div>
     )
@@ -93,40 +100,6 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
 
 /** 보통 읽는 데 걸리는 시간(초). 로컬 qwen2.5vl:3b가 43~55초였다 (docs/결과.md) */
 const TYPICAL_SECONDS = 45
-
-/**
- * 읽는 중임을 보여 주는 진행 막대. AI는 진행률을 알려 주지 않으므로 올린 뒤 지난 시간으로 어림한다.
- * 보통 시간에 약 80%가 되고, 결과가 오기 전에는 95%를 넘지 않는다 (다 찼는데 안 끝나 보이지 않게)
- */
-function ReadingProgress({ since }: { since: string }) {
-  const start = Date.parse(since)
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [])
-  // 서버와 기기 시계가 어긋나 음수가 되면 0초로 본다
-  const seconds = Math.max(0, Math.floor((now - start) / 1000)) || 0
-  const percent = Math.min(95, Math.round(100 * (1 - Math.exp((-1.6 * seconds) / TYPICAL_SECONDS))))
-  const hint = seconds < TYPICAL_SECONDS ? '보통 1분 안에 끝나요' : '조금 더 걸리고 있어요'
-  return (
-    <div className="mt-5 w-full max-w-xs">
-      <div
-        className="h-2 overflow-hidden rounded-full bg-[#e6e6e1]"
-        role="progressbar"
-        aria-label="영수증 읽는 중"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
-      >
-        <div className="h-full rounded-full bg-[#1a1a18] transition-[width] duration-1000 ease-linear" style={{ width: `${Math.max(percent, 3)}%` }} />
-      </div>
-      <p className="mt-2 text-xs text-[#8a8a85]">
-        {seconds}초째 읽는 중 · {hint}
-      </p>
-    </div>
-  )
-}
 
 /**
  * 읽은 품목마다 체크로 냉장고에 넣을지 고른다. 처음에는 모두 체크되어 있다.
