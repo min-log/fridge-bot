@@ -17,6 +17,8 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import com.fridgebot.ai.AiGateway;
@@ -59,6 +61,10 @@ class OllamaReceiptRecognizerTest {
 
 	volatile String reply = StubChatModel.DEFAULT_RECEIPT;
 
+	volatile boolean hang;
+
+	final CountDownLatch received = new CountDownLatch(1);
+
 	HttpServer server;
 
 	@BeforeEach
@@ -66,6 +72,15 @@ class OllamaReceiptRecognizerTest {
 		server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
 		server.createContext("/api/chat", exchange -> {
 			requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+			received.countDown();
+			if (hang) {
+				try {
+					Thread.sleep(Duration.ofSeconds(30));
+				}
+				catch (InterruptedException ex) {
+					Thread.currentThread().interrupt();
+				}
+			}
 			byte[] body = (status == 200 ? chatResponse(reply) : "{\"error\":\"model '" + MODEL + "' not found\"}")
 				.getBytes(StandardCharsets.UTF_8);
 			exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -132,6 +147,30 @@ class OllamaReceiptRecognizerTest {
 			.recognize(1L, 2L, ReceiptImageType.JPEG, IMAGE))
 			.isInstanceOfSatisfying(RecognitionFailedException.class,
 					ex -> assertThat(ex.getCode()).isEqualTo("AI_TIMEOUT"));
+	}
+
+	@Test
+	void interruptingTheReadingThreadCutsTheCallWithoutRetry() throws Exception {
+		hang = true;
+		AtomicReference<Throwable> thrown = new AtomicReference<>();
+		Thread reading = new Thread(() -> {
+			try {
+				recognizer("http://127.0.0.1:" + server.getAddress().getPort()).recognize(1L, 2L,
+						ReceiptImageType.JPEG, IMAGE);
+			}
+			catch (Throwable ex) {
+				thrown.set(ex);
+			}
+		});
+		reading.start();
+		assertThat(received.await(10, TimeUnit.SECONDS)).isTrue();
+
+		reading.interrupt();
+		reading.join(Duration.ofSeconds(3));
+
+		assertThat(reading.isAlive()).as("응답을 기다리지 않고 바로 끝난다").isFalse();
+		assertThat(thrown.get()).isInstanceOfSatisfying(RecognitionFailedException.class,
+				ex -> assertThat(ex.getCode()).isEqualTo("AI_CANCELLED"));
 	}
 
 	private ReceiptRecognizer recognizer(String baseUrl) {

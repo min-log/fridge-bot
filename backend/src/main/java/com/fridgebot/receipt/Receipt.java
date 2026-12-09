@@ -114,6 +114,18 @@ public class Receipt {
 		this.failureReason = null;
 	}
 
+	/** 읽는 중에 사용자가 화면을 나가 멈춘 영수증의 실패 사유 */
+	public static final String CANCELLED = "CANCELLED";
+
+	/** 읽기를 멈춘다. 읽기 전이나 읽는 중일 때만이고, 이미 끝났으면 그대로 둔다 */
+	public boolean cancel() {
+		if (status != ReceiptStatus.UPLOADED && status != ReceiptStatus.PARSING) {
+			return false;
+		}
+		failed(CANCELLED);
+		return true;
+	}
+
 	public void failed(String reason) {
 		this.status = ReceiptStatus.FAILED;
 		this.failureReason = Objects.requireNonNull(reason);

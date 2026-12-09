@@ -91,6 +91,15 @@ export async function api<T>(method: string, path: string, body?: Body): Promise
   return (await res.json()) as T
 }
 
+/**
+ * 화면을 떠나는 순간 보내는 요청. 탭을 닫거나 새로 고쳐도 끝까지 보내지도록 keepalive로 보내고, 결과는 보지 않는다
+ */
+export function sendOnLeave(method: string, path: string) {
+  const headers: Record<string, string> = {}
+  if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+  fetch(path, { method, headers, keepalive: true }).catch(() => {})
+}
+
 function send(method: string, path: string, body: Body) {
   const headers: Record<string, string> = {}
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`

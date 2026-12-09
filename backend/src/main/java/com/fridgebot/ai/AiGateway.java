@@ -80,6 +80,12 @@ public class AiGateway {
 				throw ex;
 			}
 			catch (RuntimeException ex) {
+				if (Thread.interrupted()) {
+					// 사용자가 멈췄다 (영수증 읽기 화면을 나감). 다시 시도하지 않는다.
+					// 인터럽트 표시는 지운다: 남아 있으면 이어지는 기록 저장(DB)이 실패할 수 있다
+					failure = new AiCallException("AI_CANCELLED", "호출을 멈춤", ex);
+					break;
+				}
 				failure = classify(ex);
 				log.warn("AI 호출 실패 feature={} attempt={} code={}: {}", request.feature(), attempt + 1,
 						failure.getCode(), ex.toString());

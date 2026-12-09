@@ -584,6 +584,35 @@ describe('재료 담기', () => {
     expect(uploaded).toContain('Content-Type: image/jpeg')
   })
 
+  it('읽는 중에 화면을 나가면 읽기를 멈추고, 다 읽은 뒤에 나가면 멈추지 않는다', async () => {
+    let status: Receipt['status'] = 'PARSING'
+    let cancels = 0
+    server.use(
+      ...base(),
+      http.get('/api/receipts/7', () => HttpResponse.json(status === 'PARSING' ? receipt({ status, items: [] }) : receipt())),
+      http.post('/api/receipts/7/cancel', () => {
+        cancels += 1
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const reading = renderApp('/receipts/7')
+    expect(await screen.findByText('두부가 영수증을 읽고 있어요')).toBeInTheDocument()
+    expect(screen.getByText(/나가면 읽기를 멈춰요/)).toBeInTheDocument()
+    // StrictMode가 한 번 더 그려도 멈추지 않는다
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(cancels).toBe(0)
+
+    reading.unmount()
+    await waitFor(() => expect(cancels).toBe(1))
+
+    status = 'PARSED'
+    const done = renderApp('/receipts/7')
+    expect(await screen.findByRole('list', { name: '읽은 품목' })).toBeInTheDocument()
+    done.unmount()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(cancels).toBe(1)
+  })
+
   it('이미 올린 영수증이면 그때 읽은 결과로 보낸다', async () => {
     server.use(
       ...base(),

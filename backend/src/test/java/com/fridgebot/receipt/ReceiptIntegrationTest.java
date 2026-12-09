@@ -9,6 +9,8 @@ import java.time.Duration;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import com.anthropic.core.JsonValue;
 import com.anthropic.core.http.Headers;
@@ -194,6 +196,40 @@ class ReceiptIntegrationTest extends IntegrationTestSupport {
 	}
 
 	@Test
+	void leavingWhileReadingCancelsAndStopsTheAiCall() throws InterruptedException {
+		CountDownLatch interrupted = new CountDownLatch(1);
+		ai.thenHangUntilInterrupted(interrupted);
+		String id = idOf(upload(owner, jpeg()));
+		await().atMost(Duration.ofSeconds(10)).until(() -> ai.prompts().size() == 1);
+
+		assertThat(post(owner, "/api/receipts/" + id + "/cancel", null)).hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(interrupted.await(5, TimeUnit.SECONDS)).as("AI 호출이 끊긴다").isTrue();
+		await().atMost(Duration.ofSeconds(5))
+			.until(() -> usageLogs.findByHouseholdIdOrderByIdAsc(householdId).size() == 1);
+		assertThat(usageLogs.findByHouseholdIdOrderByIdAsc(householdId)).singleElement()
+			.extracting(AiUsageLog::getErrorCode)
+			.isEqualTo("AI_CANCELLED");
+		assertThat(ai.prompts()).as("멈춘 호출은 다시 시도하지 않는다").hasSize(1);
+		assertThat(get(owner, "/api/receipts/" + id)).bodyJson()
+			.extractingPath("$.failureReason")
+			.isEqualTo("CANCELLED");
+
+		// 다시 읽기를 누르면 처음부터 읽는다
+		assertThat(post(owner, "/api/receipts/" + id + "/retry", null)).hasStatus(HttpStatus.ACCEPTED);
+		awaitStatus(owner, id, "PARSED");
+	}
+
+	@Test
+	void cancelAfterReadingChangesNothing() {
+		String id = idOf(upload(owner, jpeg()));
+		awaitStatus(owner, id, "PARSED");
+
+		assertThat(post(owner, "/api/receipts/" + id + "/cancel", null)).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(get(owner, "/api/receipts/" + id)).bodyJson().extractingPath("$.status").isEqualTo("PARSED");
+	}
+
+	@Test
 	void otherHouseholdCannotSeeOrChangeReceipt() {
 		String id = idOf(upload(owner, jpeg()));
 		awaitStatus(owner, id, "PARSED");
@@ -205,6 +241,7 @@ class ReceiptIntegrationTest extends IntegrationTestSupport {
 			.extractingPath("$.code")
 			.isEqualTo("RECEIPT_NOT_FOUND");
 		assertThat(post(stranger, "/api/receipts/" + id + "/retry", null)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(post(stranger, "/api/receipts/" + id + "/cancel", null)).hasStatus(HttpStatus.NOT_FOUND);
 		assertThat(put(stranger, "/api/receipts/" + id + "/items", editBody(0))).hasStatus(HttpStatus.NOT_FOUND);
 		assertThat(get(stranger, "/api/receipts")).bodyJson().extractingPath("$").asArray().isEmpty();
 	}

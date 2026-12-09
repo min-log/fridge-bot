@@ -64,6 +64,8 @@ public class ReceiptService {
 
 	private final InventoryService inventoryService;
 
+	private final ReceiptParseRunning parseRunning;
+
 	private final Clock clock;
 
 	/**
@@ -188,6 +190,17 @@ public class ReceiptService {
 		return accepted;
 	}
 
+	/**
+	 * 읽는 화면을 나가면 읽기를 멈춘다 (FAILED + CANCELLED). 상태를 먼저 커밋한 뒤 AI 호출을 끊으므로,
+	 * 늦게 도착한 인식 결과는 completeParsing에서 버려진다. 이미 끝난 영수증이면 아무것도 하지 않는다
+	 */
+	public void cancel(Long userId, Long receiptId) {
+		boolean cancelled = Boolean.TRUE.equals(transaction.execute(status -> find(userId, receiptId).cancel()));
+		if (cancelled) {
+			parseRunning.cancel(receiptId);
+		}
+	}
+
 	// ---- 비동기 인식(ReceiptParseJob)이 쓰는 짧은 트랜잭션들 ----
 
 	/** UPLOADED → PARSING. 이미 다른 작업이 맡았으면 비어 있음 */
@@ -200,6 +213,9 @@ public class ReceiptService {
 	@Transactional
 	public void completeParsing(Long receiptId, ReceiptParseResult result) {
 		Receipt receipt = receiptRepository.findById(receiptId).orElseThrow();
+		if (receipt.getStatus() != ReceiptStatus.PARSING) {
+			return; // 읽는 중에 멈췄다
+		}
 		List<ReceiptLine> lines = result.lines(ingredientCatalog);
 		if (lines.isEmpty()) {
 			receipt.failed("NO_ITEMS");
@@ -210,7 +226,9 @@ public class ReceiptService {
 
 	@Transactional
 	public void failParsing(Long receiptId, String reason) {
-		receiptRepository.findById(receiptId).ifPresent(receipt -> receipt.failed(reason));
+		receiptRepository.findById(receiptId)
+			.filter(receipt -> receipt.getStatus() == ReceiptStatus.PARSING)
+			.ifPresent(receipt -> receipt.failed(reason));
 	}
 
 	public record ParseTarget(Long receiptId, Long householdId, String imagePath) {

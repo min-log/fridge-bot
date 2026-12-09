@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
+import { sendOnLeave } from '../api/client'
 import { categoryLabels, unitLabels } from '../api/labels'
 import { useConfirmReceipt, useReceipt, useRetryReceipt } from '../api/queries'
 import type { ConfirmItem, Receipt } from '../api/types'
@@ -17,6 +18,7 @@ const failureMessages: Record<string, string> = {
   BUDGET_EXCEEDED: '이번 달 사진 인식 사용량을 다 썼어요. 재료를 직접 담아 주세요.',
   AI_REFUSED: '이 사진은 읽을 수 없었어요. 영수증만 나오게 다시 찍어 주세요.',
   IMAGE_MISSING: '사진이 지워져서 다시 읽을 수 없어요. 사진을 다시 올려 주세요.',
+  CANCELLED: '읽는 중에 화면을 나가서 멈췄어요. 다시 읽기를 눌러 주세요.',
 }
 const NOT_RETRYABLE = ['IMAGE_MISSING']
 
@@ -26,6 +28,8 @@ export default function ReceiptPage() {
   const id = Number(useParams().id)
   const duplicate = (useLocation().state as { duplicate?: boolean } | null)?.duplicate === true
   const receipt = useReceipt(id)
+  const status = receipt.data?.status
+  useCancelOnLeave(id, status === 'UPLOADED' || status === 'PARSING')
 
   return (
     <SubPage title="사진으로 담기">
@@ -39,6 +43,38 @@ export default function ReceiptPage() {
   )
 }
 
+/** 같은 영수증 화면으로 곧바로 다시 들어오면(StrictMode의 다시 그리기 포함) 멈추기를 취소한다 */
+const pendingCancels = new Map<number, number>()
+
+/**
+ * 읽는 중에 화면을 나가면 읽기를 멈춘다 (POST /cancel). 다른 화면으로 가도, 탭을 닫거나 새로 고쳐도 멈춘다.
+ * 읽기가 끝난 뒤에 나가면 보내지 않는다
+ */
+function useCancelOnLeave(id: number, reading: boolean) {
+  const queryClient = useQueryClient()
+  const readingRef = useRef(reading)
+  useEffect(() => {
+    readingRef.current = reading
+  }, [reading])
+
+  useEffect(() => {
+    window.clearTimeout(pendingCancels.get(id))
+    pendingCancels.delete(id)
+    const cancel = () => {
+      if (!readingRef.current) return
+      readingRef.current = false
+      sendOnLeave('POST', `/api/receipts/${id}/cancel`)
+      // 다시 들어오면 멈춘 상태를 새로 읽게 캐시를 버린다
+      queryClient.removeQueries({ queryKey: ['receipt', id] })
+    }
+    window.addEventListener('pagehide', cancel)
+    return () => {
+      window.removeEventListener('pagehide', cancel)
+      pendingCancels.set(id, window.setTimeout(cancel, 0))
+    }
+  }, [id, queryClient])
+}
+
 function ReceiptBody({ receipt }: { receipt: Receipt }) {
   if (receipt.status === 'UPLOADED' || receipt.status === 'PARSING') {
     return (
@@ -46,7 +82,7 @@ function ReceiptBody({ receipt }: { receipt: Receipt }) {
         <Tofu size={120} />
         <p className="mt-4 text-lg font-bold">두부가 영수증을 읽고 있어요</p>
         <ReadingProgress since={receipt.createdAt} />
-        <p className="mt-3 text-sm text-[#6b6b66]">이 화면을 나가도 계속 읽어요.</p>
+        <p className="mt-3 text-sm text-[#6b6b66]">다 읽을 때까지 이 화면에 있어 주세요. 나가면 읽기를 멈춰요.</p>
       </div>
     )
   }
