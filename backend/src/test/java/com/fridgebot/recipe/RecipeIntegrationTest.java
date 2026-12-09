@@ -192,6 +192,45 @@ class RecipeIntegrationTest extends IntegrationTestSupport {
 		assertThat(get("/api/recipes?q=%25")).hasStatus(HttpStatus.OK);
 	}
 
+	@Test
+	void savedRecipesAreSharedInTheHouseholdNewestFirst() {
+		Long first = insertRecipe(null, "첫찜" + tag, false);
+		Long second = insertRecipe(null, "둘째찜" + tag, false);
+		Long hiddenLater = insertRecipe(null, "나중에숨김" + tag, false);
+		Long theirs = insertRecipe(householdService.create(newUser("남"), "남의 집").id(), "남의레시피" + tag, false);
+
+		assertThat(get("/api/recipes/" + first)).bodyJson().extractingPath("$.saved").isEqualTo(false);
+		assertThat(send("PUT", "/api/recipes/" + first + "/saved", owner)).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(send("PUT", "/api/recipes/" + first + "/saved", owner)).as("두 번 눌러도 한 번").hasStatus(HttpStatus.NO_CONTENT);
+		send("PUT", "/api/recipes/" + second + "/saved", owner);
+		send("PUT", "/api/recipes/" + hiddenLater + "/saved", owner);
+		assertThat(send("PUT", "/api/recipes/" + theirs + "/saved", owner)).hasStatus(HttpStatus.NOT_FOUND);
+
+		jdbc.sql("update recipes set hidden = true where id = :id").param("id", hiddenLater).update();
+		assertThat(get("/api/recipes/" + first)).bodyJson().extractingPath("$.saved").isEqualTo(true);
+		assertThat(get("/api/recipes/saved")).bodyJson().extractingPath("$.items[*].title").asArray()
+			.containsExactly("둘째찜" + tag, "첫찜" + tag);
+
+		// 같은 가구 사람도 같은 찜 목록을 본다
+		String code = householdService.getMine(owner).inviteCode();
+		Long family = newUser("가족");
+		householdService.join(family, code);
+		assertThat(send("GET", "/api/recipes/saved", family)).bodyJson().extractingPath("$.items[*].id").asArray()
+			.containsExactly(second.intValue(), first.intValue());
+
+		assertThat(send("DELETE", "/api/recipes/" + second + "/saved", family)).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(send("DELETE", "/api/recipes/" + second + "/saved", family)).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(get("/api/recipes/saved")).bodyJson().extractingPath("$.items[*].title").asArray()
+			.containsExactly("첫찜" + tag);
+	}
+
+	private MvcTestResult send(String method, String uri, Long userId) {
+		return mvc.method(org.springframework.http.HttpMethod.valueOf(method))
+			.uri(uri)
+			.header(HttpHeaders.AUTHORIZATION, bearer(userId))
+			.exchange();
+	}
+
 	private Long insertRecipe(Long householdId, String title, boolean hidden) {
 		return jdbc.sql("""
 				insert into recipes (household_id, title, normalized_title, steps, source, hidden)

@@ -22,7 +22,8 @@ export default function Layout() {
 }
 
 /** 냉장고 화면에서 들어가는 하위 화면: 뒤로 가기와 제목 */
-export function SubPage({ title, children }: { title: string; children: ReactNode }) {
+/** action: 제목 줄 오른쪽에 둘 버튼 (예: 찜하기) */
+export function SubPage({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return (
     <div className="mx-auto min-h-dvh max-w-lg px-4 pb-10">
       <header className="flex items-center gap-2 py-4">
@@ -31,7 +32,8 @@ export function SubPage({ title, children }: { title: string; children: ReactNod
             <path d="M15 18l-6-6 6-6" />
           </svg>
         </Link>
-        <h1 className="text-lg font-bold">{title}</h1>
+        <h1 className="min-w-0 flex-1 truncate text-lg font-bold">{title}</h1>
+        {action}
       </header>
       {children}
     </div>

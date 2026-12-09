@@ -8,8 +8,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -28,6 +30,26 @@ public class RecipeController {
 			@RequestParam(defaultValue = "") @Size(max = 50) String q,
 			@RequestParam(defaultValue = "0") @Min(0) @Max(1000) int page) {
 		return recipeService.search(userId, q, page);
+	}
+
+	/** 우리 가구가 찜한 레시피 (최근 찜한 것 먼저, 20개씩) */
+	@GetMapping("/saved")
+	public RecipeViews.Page saved(@CurrentUserId Long userId,
+			@RequestParam(defaultValue = "0") @Min(0) @Max(1000) int page) {
+		return recipeService.saved(userId, page);
+	}
+
+	/** 찜하기. 여러 번 눌러도 한 번 */
+	@PutMapping("/{id}/saved")
+	public ResponseEntity<Void> save(@CurrentUserId Long userId, @PathVariable Long id) {
+		recipeService.save(userId, id);
+		return ResponseEntity.noContent().build();
+	}
+
+	@DeleteMapping("/{id}/saved")
+	public ResponseEntity<Void> unsave(@CurrentUserId Long userId, @PathVariable Long id) {
+		recipeService.unsave(userId, id);
+		return ResponseEntity.noContent().build();
 	}
 
 	/** 재료(냉장고에 있는지 포함)와 조리 단계 */

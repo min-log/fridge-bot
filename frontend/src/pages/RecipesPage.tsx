@@ -56,7 +56,7 @@ export default function RecipesPage() {
   )
 }
 
-function RecipeRow({ recipe }: { recipe: RecipeSummary }) {
+export function RecipeRow({ recipe }: { recipe: RecipeSummary }) {
   const { ingredientCount: total, ownedCount: owned } = recipe
   return (
     <li>

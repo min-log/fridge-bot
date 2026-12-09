@@ -935,6 +935,7 @@ describe('레시피', () => {
           ownedCount: 2,
           steps: ['두부를 도톰하게 썬다.', '양념장을 끼얹어 조린다.'],
           sourceUrls: [],
+          saved: false,
         }),
       ),
     )
@@ -1020,6 +1021,7 @@ describe('레시피', () => {
           ownedCount: 0,
           steps: ['배추와 고기를 겹친다.', '육수를 붓고 끓인다.'],
           sourceUrls: ['https://blog.example/post/1'],
+          saved: false,
         }),
       ),
       http.post('/api/recipes/9/report', () => {
@@ -1076,5 +1078,54 @@ describe('레시피', () => {
     expect(await screen.findByText(/지금은 메뉴를 찾을 수 없어요/)).toBeInTheDocument()
     // 앞의 대화도 그대로 남아 있다
     expect(screen.getByRole('link', { name: '새우회 손질법' })).toBeInTheDocument()
+  })
+
+  it('레시피 화면에서 찜하면 홈의 찜한 레시피 목록에서 다시 볼 수 있고, 취소하면 빠진다', async () => {
+    const saved = new Set<number>()
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([])),
+      http.get('/api/recipes/saved', () =>
+        HttpResponse.json({ items: saved.has(7) ? [summary(7, '두부조림', 2)] : [], hasNext: false }),
+      ),
+      http.get('/api/recipes/7', () =>
+        HttpResponse.json({
+          id: 7, title: '두부조림', category: '반찬', source: 'PUBLIC_DB', attribution: null,
+          ingredients: [], ingredientCount: 0, ownedCount: 0, steps: ['굽는다.', '조린다.'], sourceUrls: [], saved: saved.has(7),
+        }),
+      ),
+      http.put('/api/recipes/7/saved', () => {
+        saved.add(7)
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.delete('/api/recipes/7/saved', () => {
+        saved.delete(7)
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const user = userEvent.setup()
+    const home = renderApp('/')
+
+    await user.click(await screen.findByRole('button', { name: '찜한 레시피' }))
+    expect(await screen.findByText(/아직 찜한 레시피가 없어요/)).toBeInTheDocument()
+    home.unmount()
+
+    const page = renderApp('/recipes/7')
+    const heart = await within(page.container).findByRole('button', { name: '찜하기' })
+    expect(heart).toHaveAttribute('aria-pressed', 'false')
+    await user.click(heart)
+    await waitFor(() => expect(saved.has(7)).toBe(true))
+    expect(heart).toHaveAttribute('aria-pressed', 'true')
+    page.unmount()
+
+    const list = renderApp('/recipes/saved')
+    const row = await within(list.container).findByRole('link', { name: /두부조림/ })
+    expect(row).toHaveTextContent('재료 3개 중 2개 있어요')
+    await user.click(row)
+    const again = await within(list.container).findByRole('button', { name: '찜하기' })
+    await waitFor(() => expect(again).toHaveAttribute('aria-pressed', 'true'))
+    await user.click(again)
+    await waitFor(() => expect(saved.has(7)).toBe(false))
   })
 })

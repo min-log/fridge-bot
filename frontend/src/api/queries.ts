@@ -15,6 +15,7 @@ export const keys = {
   spending: (month: string) => ['spending', month] as const,
   recipes: (q: string) => ['recipes', q] as const,
   recipe: (id: number) => ['recipe', id] as const,
+  savedRecipes: ['recipes-saved'] as const,
 }
 
 export function useMe() {
@@ -192,5 +193,33 @@ export function useReportRecipe(id: number) {
   return useMutation({
     mutationFn: () => api<void>('POST', `/api/recipes/${id}/report`),
     onSuccess: () => Promise.all([qc.removeQueries({ queryKey: keys.recipe(id) }), qc.invalidateQueries({ queryKey: ['recipes'] })]),
+  })
+}
+
+/** 우리 가구가 찜한 레시피 (최근 찜한 것 먼저, 20개씩) */
+export function useSavedRecipes() {
+  return useInfiniteQuery({
+    queryKey: keys.savedRecipes,
+    queryFn: ({ pageParam }) => api<RecipePage>('GET', `/api/recipes/saved?page=${pageParam}`),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => (last.hasNext ? pages.length : undefined),
+  })
+}
+
+/** 찜하기·취소. 하트를 바로 바꾸고, 실패하면 되돌린다 */
+export function useToggleSaved(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (saved: boolean) => api<void>(saved ? 'PUT' : 'DELETE', `/api/recipes/${id}/saved`),
+    onMutate: async (saved) => {
+      await qc.cancelQueries({ queryKey: keys.recipe(id) })
+      const before = qc.getQueryData<RecipeDetail>(keys.recipe(id))
+      if (before) qc.setQueryData<RecipeDetail>(keys.recipe(id), { ...before, saved })
+      return { before }
+    },
+    onError: (_error, _saved, context) => {
+      if (context?.before) qc.setQueryData(keys.recipe(id), context.before)
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.savedRecipes }),
   })
 }

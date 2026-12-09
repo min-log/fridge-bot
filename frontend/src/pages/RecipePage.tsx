@@ -1,5 +1,5 @@
 import { useNavigate, useParams } from 'react-router'
-import { useRecipe, useReportRecipe } from '../api/queries'
+import { useRecipe, useReportRecipe, useToggleSaved } from '../api/queries'
 import type { RecipeDetail, RecipeIngredient } from '../api/types'
 import { SubPage } from '../components/Layout'
 import { Button, ErrorText } from '../components/ui'
@@ -10,11 +10,32 @@ export default function RecipePage() {
   const recipe = useRecipe(id)
 
   return (
-    <SubPage title={recipe.data?.title ?? '레시피'}>
+    <SubPage title={recipe.data?.title ?? '레시피'} action={recipe.data && <SaveButton recipe={recipe.data} />}>
       {recipe.isPending && <p className="py-6 text-sm text-[#8a8a85]">불러오는 중…</p>}
       <ErrorText error={recipe.error} />
       {recipe.data && <RecipeBody recipe={recipe.data} />}
     </SubPage>
+  )
+}
+
+/** 찜하기: 누르면 바로 하트가 바뀌고, 찜한 레시피 목록에 들어간다 */
+function SaveButton({ recipe }: { recipe: RecipeDetail }) {
+  const toggle = useToggleSaved(recipe.id)
+  return (
+    <button
+      type="button"
+      onClick={() => toggle.mutate(!recipe.saved)}
+      aria-pressed={recipe.saved}
+      aria-label="찜하기"
+      className={`flex h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-bold ring-1 ${
+        recipe.saved ? 'bg-[#111111] text-white ring-[#111111]' : 'bg-white ring-[#dcdcd8]'
+      }`}
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill={recipe.saved ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />
+      </svg>
+      {recipe.saved ? '찜함' : '찜하기'}
+    </button>
   )
 }
 

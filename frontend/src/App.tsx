@@ -12,6 +12,7 @@ import ReceiptPage from './pages/ReceiptPage'
 import MenuChatPage from './pages/MenuChatPage'
 import RecipePage from './pages/RecipePage'
 import RecipesPage from './pages/RecipesPage'
+import SavedRecipesPage from './pages/SavedRecipesPage'
 import SpendingPage from './pages/SpendingPage'
 
 export default function App() {
@@ -28,6 +29,7 @@ export default function App() {
         <Route path="spending" element={<SpendingPage />} />
         <Route path="menus" element={<MenuChatPage />} />
         <Route path="recipes" element={<RecipesPage />} />
+        <Route path="recipes/saved" element={<SavedRecipesPage />} />
         <Route path="recipes/:id" element={<RecipePage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

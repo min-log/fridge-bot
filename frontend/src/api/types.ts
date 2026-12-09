@@ -187,6 +187,8 @@ export interface RecipeDetail {
   steps: string[]
   /** AI가 정리한 레시피의 참고 링크. 없으면 빈 목록 */
   sourceUrls: string[]
+  /** 우리 가구가 찜했는지 */
+  saved: boolean
 }
 
 /** 메뉴 후보. 우리 레시피가 있으면 recipeId, 없으면 null (고르면 AI가 정리한다) */

@@ -30,11 +30,73 @@ public class RecipeService {
 
 	private final HouseholdService householdService;
 
+	private final SavedRecipeRepository savedRecipes;
+
 	/** 이름으로 찾기. 빈 검색어면 전체를 이름순으로 */
 	public RecipeViews.Page search(Long userId, String query, int page) {
 		Long householdId = householdService.requireHouseholdId(userId);
 		String q = RecipeNames.normalize(query).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-		Slice<Recipe> slice = recipes.search(householdId, q, PageRequest.of(page, PAGE_SIZE));
+		return page(householdId, recipes.search(householdId, q, PageRequest.of(page, PAGE_SIZE)));
+	}
+
+	/** 우리 가구가 찜한 레시피 (최근 찜한 것 먼저, 20개씩) */
+	public RecipeViews.Page saved(Long userId, int page) {
+		Long householdId = householdService.requireHouseholdId(userId);
+		return page(householdId, savedRecipes.findRecipes(householdId, PageRequest.of(page, PAGE_SIZE)));
+	}
+
+	/** 찜하기. 이미 찜했으면 그대로 */
+	@Transactional
+	public void save(Long userId, Long recipeId) {
+		Long householdId = householdService.requireHouseholdId(userId);
+		visible(recipeId, householdId);
+		SavedRecipe.Key key = new SavedRecipe.Key(householdId, recipeId);
+		if (!savedRecipes.existsById(key)) {
+			savedRecipes.save(new SavedRecipe(householdId, recipeId, userId));
+		}
+	}
+
+	/** 찜 취소. 찜하지 않았으면 그대로 */
+	@Transactional
+	public void unsave(Long userId, Long recipeId) {
+		Long householdId = householdService.requireHouseholdId(userId);
+		savedRecipes.deleteById(new SavedRecipe.Key(householdId, recipeId));
+	}
+
+	public RecipeViews.Detail get(Long userId, Long recipeId) {
+		Long householdId = householdService.requireHouseholdId(userId);
+		Recipe recipe = visible(recipeId, householdId);
+		Set<String> owned = owned(householdId);
+		List<RecipeViews.Ingredient> ingredients = recipe.getIngredients()
+			.stream()
+			.map(i -> new RecipeViews.Ingredient(i.getSection(), i.getName(), i.getAmountText(), i.getRawText(),
+					RecipeNames.isOwned(i.getNormalizedName(), owned)))
+			.toList();
+		int named = (int) ingredients.stream().filter(i -> i.name() != null).count();
+		int ownedCount = (int) ingredients.stream().filter(i -> i.name() != null && i.owned()).count();
+		String attribution = recipe.getSource() == RecipeSource.PUBLIC_DB ? RecipeViews.PUBLIC_DB_ATTRIBUTION : null;
+		return new RecipeViews.Detail(recipe.getId(), recipe.getTitle(), recipe.getCategory(), recipe.getSource(),
+				attribution, ingredients, named, ownedCount, recipe.stepList(),
+				recipe.getSourceUrls() == null ? List.of() : recipe.getSourceUrls(),
+				savedRecipes.existsById(new SavedRecipe.Key(householdId, recipeId)));
+	}
+
+	/** "별로였어요": AI가 정리한 레시피를 숨긴다 (공용 레시피라 모든 가구에서 숨는다) */
+	@Transactional
+	public void report(Long userId, Long recipeId) {
+		Long householdId = householdService.requireHouseholdId(userId);
+		recipes.findVisible(recipeId, householdId)
+			.orElseThrow(() -> ApiException.notFound("RECIPE_NOT_FOUND", "레시피를 찾을 수 없습니다."))
+			.report();
+	}
+
+	private Recipe visible(Long recipeId, Long householdId) {
+		return recipes.findVisible(recipeId, householdId)
+			.orElseThrow(() -> ApiException.notFound("RECIPE_NOT_FOUND", "레시피를 찾을 수 없습니다."));
+	}
+
+	/** 목록 한 쪽: 레시피마다 재료 중 몇 개가 냉장고에 있는지 함께 */
+	private RecipeViews.Page page(Long householdId, Slice<Recipe> slice) {
 		List<Long> ids = slice.getContent().stream().map(Recipe::getId).toList();
 		Map<Long, List<String>> names = ids.isEmpty() ? Map.of()
 				: recipes.ingredientNames(ids)
@@ -49,33 +111,6 @@ public class RecipeService {
 					ingredientNames.size(), ownedCount);
 		}).toList();
 		return new RecipeViews.Page(summaries, slice.hasNext());
-	}
-
-	public RecipeViews.Detail get(Long userId, Long recipeId) {
-		Long householdId = householdService.requireHouseholdId(userId);
-		Recipe recipe = recipes.findVisible(recipeId, householdId)
-			.orElseThrow(() -> ApiException.notFound("RECIPE_NOT_FOUND", "레시피를 찾을 수 없습니다."));
-		Set<String> owned = owned(householdId);
-		List<RecipeViews.Ingredient> ingredients = recipe.getIngredients()
-			.stream()
-			.map(i -> new RecipeViews.Ingredient(i.getSection(), i.getName(), i.getAmountText(), i.getRawText(),
-					RecipeNames.isOwned(i.getNormalizedName(), owned)))
-			.toList();
-		int named = (int) ingredients.stream().filter(i -> i.name() != null).count();
-		int ownedCount = (int) ingredients.stream().filter(i -> i.name() != null && i.owned()).count();
-		String attribution = recipe.getSource() == RecipeSource.PUBLIC_DB ? RecipeViews.PUBLIC_DB_ATTRIBUTION : null;
-		return new RecipeViews.Detail(recipe.getId(), recipe.getTitle(), recipe.getCategory(), recipe.getSource(),
-				attribution, ingredients, named, ownedCount, recipe.stepList(),
-				recipe.getSourceUrls() == null ? List.of() : recipe.getSourceUrls());
-	}
-
-	/** "별로였어요": AI가 정리한 레시피를 숨긴다 (공용 레시피라 모든 가구에서 숨는다) */
-	@Transactional
-	public void report(Long userId, Long recipeId) {
-		Long householdId = householdService.requireHouseholdId(userId);
-		recipes.findVisible(recipeId, householdId)
-			.orElseThrow(() -> ApiException.notFound("RECIPE_NOT_FOUND", "레시피를 찾을 수 없습니다."))
-			.report();
 	}
 
 	private Set<String> owned(Long householdId) {

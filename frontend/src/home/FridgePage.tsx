@@ -13,7 +13,7 @@ import Tofu, { TofuFace } from './Tofu'
 import { tofuBubble, URGENT_DAYS, type DoorPhase } from './tofuLines'
 import { useFridgeDoor } from './useFridgeDoor'
 
-type Panel = 'saved' | 'shop' | 'settings' | 'chat' | null
+type Panel = 'shop' | 'settings' | 'chat' | null
 
 // 하단 버튼 영역 높이와 바닥 높이. 냉장고·두부·목록 위치를 모두 여기에 맞춘다
 const BAR = '92px'
@@ -79,7 +79,7 @@ export default function FridgePage() {
         </p>
         <nav className="flex gap-1.5" aria-label="바로가기">
           <IconButton label="재료 담기" onClick={() => navigate('/items/add')} icon={<PlusIcon />} />
-          <IconButton label="찜한 레시피" onClick={() => setPanel('saved')} icon={<HeartIcon />} />
+          <IconButton label="찜한 레시피" onClick={() => navigate('/recipes/saved')} icon={<HeartIcon />} />
           <IconButton label="장보기 목록" onClick={() => setPanel('shop')} icon={<CartIcon />} />
           <IconButton label="설정" onClick={() => setPanel('settings')} icon={<GearIcon />} />
         </nav>
@@ -203,12 +203,6 @@ export default function FridgePage() {
         )}
       </div>
 
-      {panel === 'saved' && (
-        <Sheet title="찜한 레시피" onClose={close}>
-          <ComingSoon lines={['마음에 드는 레시피를 찜해 두고 모아 봐요', '지금 냉장고로 만들 수 있는 것부터 보여 줘요']} />
-          <RecipesLink />
-        </Sheet>
-      )}
       {panel === 'shop' && (
         <Sheet title="장보기 목록" onClose={close}>
           <ComingSoon lines={['레시피에 모자란 재료를 담아요', '체크하면 냉장고에 바로 들어가요']} />
@@ -221,15 +215,6 @@ export default function FridgePage() {
       )}
       {panel === 'settings' && <SettingsSheet onClose={close} />}
     </div>
-  )
-}
-
-/** 추천·찜이 생기기 전까지 레시피를 이름으로 찾아보는 길 */
-function RecipesLink() {
-  return (
-    <Link to="/recipes" className="mt-3 flex h-12 items-center justify-center rounded-xl bg-[#111111] font-semibold text-white">
-      레시피 찾아보기
-    </Link>
   )
 }
 
