@@ -10,12 +10,11 @@ import Wordmark from '../components/Wordmark'
 import ItemRow from './ItemRow'
 import { itemLook } from './itemLook'
 import SettingsSheet from './SettingsSheet'
-import Sheet, { ComingSoon } from './Sheet'
-import Tofu, { TofuFace } from './Tofu'
+import Tofu from './Tofu'
 import { tofuBubble, URGENT_DAYS, type DoorPhase } from './tofuLines'
 import { useFridgeDoor } from './useFridgeDoor'
 
-type Panel = 'settings' | 'chat' | null
+type Panel = 'settings' | null
 
 // 하단 버튼 영역 높이와 바닥 높이. 냉장고·두부·목록 위치를 모두 여기에 맞춘다
 const BAR = '92px'
@@ -188,7 +187,10 @@ export default function FridgePage() {
         {door.isOpen ? (
           <button
             type="button"
-            onClick={() => setPanel('chat')}
+            onClick={() => {
+              resetMenuChat(queryClient)
+              navigate('/menus', { state: { start: 'fridge' } })
+            }}
             className="flex h-14 flex-[1.25] items-center justify-center gap-2 rounded-2xl bg-[#111111] text-[15px] font-bold text-white"
           >
             <ChatIcon />
@@ -209,11 +211,6 @@ export default function FridgePage() {
         )}
       </div>
 
-      {panel === 'chat' && (
-        <Sheet title="오늘 뭐 해먹지?" subtitle={`냉장고 재료 ${all.length}개를 보고 골라 줘요`} icon={<TofuFace />} onClose={close}>
-          <ComingSoon lines={['두부에게 편하게 물어보면 메뉴를 골라 줘요', '예: "두부로 10분 안에 되는 거"']} />
-        </Sheet>
-      )}
       {panel === 'settings' && <SettingsSheet onClose={close} />}
     </div>
   )

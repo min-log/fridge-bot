@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { menuStatusKey, useMenuStatus } from '../api/queries'
 import type { MenuCandidate, MenuSearchResult, RecommendationResult } from '../api/types'
@@ -28,7 +28,8 @@ type Message =
  */
 export default function MenuChatPage() {
   const queryClient = useQueryClient()
-  const messages = useQuery({ queryKey: CHAT_KEY, queryFn: () => [] as Message[], staleTime: Infinity, gcTime: Infinity }).data ?? []
+  // initialData라 처음 열 때 queryFn이 돌지 않는다: 들어오자마자 넣은 말을 빈 목록으로 덮지 않게
+  const messages = useQuery({ queryKey: CHAT_KEY, queryFn: () => [] as Message[], initialData: [] as Message[], staleTime: Infinity, gcTime: Infinity }).data
   const [text, setText] = useState('')
   const bottom = useRef<HTMLDivElement>(null)
   const pending = messages.some((m) => m.role === 'tofu' && m.status === 'pending')
@@ -43,7 +44,7 @@ export default function MenuChatPage() {
   const update = (fn: (prev: Message[]) => Message[]) => queryClient.setQueryData<Message[]>(CHAT_KEY, (prev) => fn(prev ?? []))
 
   const fromFridge = () => {
-    if (pending) return
+    if (queryClient.getQueryData<Message[]>(CHAT_KEY)?.some((m) => m.role === 'tofu' && m.status === 'pending')) return
     const id = Date.now()
     update((prev) => [...prev, { id, role: 'user', text: '냉장고 재료로 뭐 만들 수 있어?' }, { id: id + 1, role: 'tofu', status: 'pending' }])
     const answer = (message: Message) => update((prev) => prev.map((m) => (m.id === id + 1 ? message : m)))
@@ -51,6 +52,17 @@ export default function MenuChatPage() {
       .then((result) => answer({ id: id + 1, role: 'tofu', status: 'recommend', result }))
       .catch((error: unknown) => answer({ id: id + 1, role: 'tofu', status: 'error', text: errorMessage(error) }))
   }
+
+  // 홈의 "오늘 뭐 해먹지?"로 들어오면 바로 냉장고 재료로 추천한다 (한 번만: 상태를 지운다)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const startFromFridge = (location.state as { start?: string } | null)?.start === 'fridge'
+  useEffect(() => {
+    if (!startFromFridge) return
+    navigate('.', { replace: true, state: null })
+    fromFridge()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [startFromFridge])
 
   const ask = (question: string) => {
     const q = question.trim()

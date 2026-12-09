@@ -1293,6 +1293,33 @@ describe('레시피', () => {
     expect(within(screen.getByRole('main', { name: '대화' })).getByText('냉장고 재료로 뭐 만들 수 있어?')).toBeInTheDocument()
   })
 
+  it('냉장고를 열고 오늘 뭐 해먹지?를 누르면 바로 냉장고 재료로 한 번 추천한다', async () => {
+    let calls = 0
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/items', () => HttpResponse.json([item()])),
+      http.get('/api/menus/status', () => HttpResponse.json({ available: true, reason: null })),
+      http.get('/api/recommendations', () => {
+        calls++
+        return HttpResponse.json({
+          items: [{ recipeId: 12, title: '두부조림', reason: '두부를 오늘 먼저 써요', ingredientCount: 4, ownedCount: 3, expiring: ['두부'] }],
+          expiring: ['두부'],
+          source: 'AI',
+        })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/')
+
+    await user.click(await screen.findByRole('button', { name: '냉장고 열기' }))
+    await user.click(await screen.findByRole('button', { name: /오늘 뭐 해먹지/ }))
+
+    const list = await screen.findByRole('list', { name: '추천 레시피' })
+    expect(within(list).getByRole('link', { name: /두부조림/ })).toHaveAttribute('href', '/recipes/12')
+    expect(calls).toBe(1)
+  })
+
   it('냉장고가 비었으면 재료를 담으라고 안내한다', async () => {
     server.use(
       signedIn(),
