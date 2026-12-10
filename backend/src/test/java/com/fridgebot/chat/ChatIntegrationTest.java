@@ -22,6 +22,7 @@ import com.fridgebot.receipt.ReceiptLine;
 import com.fridgebot.receipt.ReceiptRepository;
 import com.fridgebot.support.IntegrationTestSupport;
 import com.fridgebot.support.StubChatModel;
+import com.fridgebot.support.TestTags;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -61,8 +62,6 @@ class ChatIntegrationTest extends IntegrationTestSupport {
 	/** 공개 레시피는 테스트끼리 같이 쓰므로 이름을 겹치지 않게. 재료 이름은 한글만 남기고 맞추므로 한글로 */
 	String tag;
 
-	private static final String SYLLABLES = "가나다라마바사아자차카타파하";
-
 	@BeforeEach
 	void setUp() {
 		ai.reset();
@@ -71,10 +70,7 @@ class ChatIntegrationTest extends IntegrationTestSupport {
 		neighbor = newUser("옆집");
 		householdService.create(neighbor, "옆집");
 		conversation = UUID.randomUUID().toString();
-		java.util.Random random = new java.util.Random();
-		tag = random.ints(4, 0, SYLLABLES.length())
-			.mapToObj(i -> String.valueOf(SYLLABLES.charAt(i)))
-			.collect(java.util.stream.Collectors.joining());
+		tag = TestTags.hangul();
 	}
 
 	@Test
