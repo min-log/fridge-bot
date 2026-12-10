@@ -4,52 +4,20 @@ import { categoryLabels } from '../api/labels'
 import { useSpending } from '../api/queries'
 import type { MonthlySpending } from '../api/types'
 import { SubPage } from '../components/Layout'
+import { MonthNav } from '../components/MonthNav'
+import { thisMonth } from '../components/months'
 import { ErrorText } from '../components/ui'
 
 const won = (value: number) => `${Math.round(value).toLocaleString('ko-KR')}원`
 
-/** 'YYYY-MM' 달을 앞뒤로 옮긴다 */
-function shiftMonth(month: string, delta: number): string {
-  const [y, m] = month.split('-').map(Number)
-  const d = new Date(y, m - 1 + delta, 1)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-}
-
-/** 이번 달 (한국 시간). 서버도 같은 기준으로 달을 나눈다 */
-function thisMonth(): string {
-  return new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }).slice(0, 7)
-}
-
-const monthLabel = (month: string) => {
-  const [y, m] = month.split('-').map(Number)
-  return `${y}년 ${m}월`
-}
-
 /** 식비 통계: 확정한 영수증을 구매일 기준 달로 모아 합계·전월 대비·분류별 금액을 보여 준다 */
 export default function SpendingPage() {
-  const current = thisMonth()
-  const [month, setMonth] = useState(current)
+  const [month, setMonth] = useState(thisMonth)
   const spending = useSpending(month)
 
   return (
     <SubPage title="식비 통계">
-      <div className="flex items-center justify-between">
-        <button type="button" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="이전 달" className="flex size-10 items-center justify-center rounded-xl">
-          ‹
-        </button>
-        <h2 className="text-[17px] font-bold" aria-live="polite">
-          {monthLabel(month)}
-        </h2>
-        <button
-          type="button"
-          onClick={() => setMonth(shiftMonth(month, 1))}
-          disabled={month >= current}
-          aria-label="다음 달"
-          className="flex size-10 items-center justify-center rounded-xl disabled:opacity-30"
-        >
-          ›
-        </button>
-      </div>
+      <MonthNav month={month} onChange={setMonth} />
       {spending.isPending && <p className="py-6 text-sm text-[#8a8a85]">불러오는 중…</p>}
       <ErrorText error={spending.error} />
       {spending.data && <SpendingBody data={spending.data} />}

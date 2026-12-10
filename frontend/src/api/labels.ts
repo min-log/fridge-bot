@@ -1,4 +1,4 @@
-import type { DiscardReason, ItemCategory, QuantityUnit, StorageLocation } from './types'
+import type { AiFeature, DiscardReason, ItemCategory, QuantityUnit, StorageLocation } from './types'
 
 export const categoryLabels: Record<ItemCategory, string> = {
   VEGETABLE: '채소', FRUIT: '과일', MEAT: '고기', SEAFOOD: '해산물', EGG: '달걀', DAIRY: '유제품',
@@ -27,4 +27,13 @@ export function daysLeftLabel(daysLeft: number): string {
   if (daysLeft > 0) return `D-${daysLeft}`
   if (daysLeft === 0) return 'D-day'
   return `${-daysLeft}일 지남`
+}
+
+export const aiFeatureLabels: Record<AiFeature, string> = {
+  RECEIPT: '영수증 인식',
+  CHAT: '냉장고 대화',
+  RECOMMEND: '냉장고 재료로 추천',
+  MENU: '메뉴 찾기',
+  RECIPE_GEN: '레시피 정리',
+  EMBED: '레시피 임베딩',
 }

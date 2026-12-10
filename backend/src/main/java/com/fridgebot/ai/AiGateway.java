@@ -5,7 +5,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 import com.anthropic.errors.AnthropicIoException;
 import com.anthropic.errors.AnthropicRetryableException;
@@ -67,6 +69,24 @@ public class AiGateway {
 			throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "AI_DAILY_LIMIT",
 					"오늘 사용할 수 있는 횟수를 다 썼어요. 내일 다시 시도해 주세요.");
 		}
+	}
+
+	/** 이 사용자가 오늘 쓴 횟수 (기능별). 하루 제한과 같은 키를 읽는다 */
+	public Map<AiFeature, Integer> usedToday(Long userId, List<AiFeature> features) {
+		LocalDate today = TimeConfig.today(clock);
+		List<String> values = redis.opsForValue()
+			.multiGet(features.stream().map(f -> DAILY_PREFIX + f + ":" + userId + ":" + today).toList());
+		Map<AiFeature, Integer> used = new EnumMap<>(AiFeature.class);
+		for (int i = 0; i < features.size(); i++) {
+			String value = values == null ? null : values.get(i);
+			used.put(features.get(i), value == null ? 0 : Integer.parseInt(value));
+		}
+		return used;
+	}
+
+	/** 이번 달 서비스 전체 AI 비용이 상한에 닿았는가 (닿으면 AI 기능은 폴백만 동작) */
+	public boolean monthlyBudgetReached() {
+		return monthSpent().compareTo(properties.monthlyBudgetUsd()) >= 0;
 	}
 
 	public ChatResponse call(AiRequest request) {
@@ -170,12 +190,16 @@ public class AiGateway {
 	}
 
 	private void checkMonthlyBudget() {
-		Instant monthStart = TimeConfig.today(clock).withDayOfMonth(1).atStartOfDay(TimeConfig.APP_ZONE).toInstant();
-		BigDecimal spent = usageLogRepository.sumCostSince(monthStart);
+		BigDecimal spent = monthSpent();
 		if (spent.compareTo(properties.monthlyBudgetUsd()) >= 0) {
 			log.warn("이번 달 AI 비용 상한에 도달해 호출하지 않음: spent={} budget={}", spent, properties.monthlyBudgetUsd());
 			throw new AiCallException("BUDGET_EXCEEDED", "이번 달 AI 비용 상한에 도달함", null);
 		}
+	}
+
+	private BigDecimal monthSpent() {
+		Instant monthStart = TimeConfig.today(clock).withDayOfMonth(1).atStartOfDay(TimeConfig.APP_ZONE).toInstant();
+		return usageLogRepository.sumCostSince(monthStart);
 	}
 
 	private void record(AiRequest request, int input, int output, long started, String errorCode) {

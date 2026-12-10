@@ -126,6 +126,31 @@ export interface MonthlySpending {
   receipts: { id: number; storeName: string | null; purchasedOn: string; amount: number }[]
 }
 
+export type AiFeature = 'RECEIPT' | 'CHAT' | 'RECOMMEND' | 'EMBED' | 'MENU' | 'RECIPE_GEN'
+
+/** GET /api/ai-usage?month=: 우리 가구의 한 달 AI 사용량 (backend AiUsage). 비용은 달러, 로컬 모델은 0 */
+export interface AiUsage {
+  month: string
+  calls: number
+  failures: number
+  costUsd: number
+  /** 이번 달 서비스 전체 비용이 상한에 닿아 AI 기능이 폴백만 동작함 */
+  budgetReached: boolean
+  features: {
+    feature: AiFeature
+    calls: number
+    failures: number
+    costUsd: number
+    inputTokens: number
+    outputTokens: number
+    avgLatencyMs: number | null
+    /** 내가 오늘 쓴 횟수. 하루 제한은 사람마다 센다 */
+    usedToday: number
+    dailyLimit: number
+  }[]
+  models: { model: string; calls: number; failures: number; costUsd: number; avgLatencyMs: number | null }[]
+}
+
 /** RFC 9457 ProblemDetail + 고정 code (ADR 0007) */
 export interface Problem {
   status: number
