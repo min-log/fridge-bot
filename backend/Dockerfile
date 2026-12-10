@@ -16,7 +16,7 @@ FROM eclipse-temurin:25-jre
 # root가 아닌 사용자로 실행. 영수증 이미지 폴더는 이 사용자 소유로 만들어 두면 볼륨이 처음 붙을 때 소유자를 따라간다
 RUN useradd --system --uid 10001 app && mkdir -p /data/uploads && chown app /data/uploads
 WORKDIR /app
-COPY --from=build /src/app.jar app.jar
+COPY --from=build /src/backend/app.jar app.jar
 USER app
 # 컨테이너 메모리 상한(compose의 mem_limit) 안에서 힙을 잡는다
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+ExitOnOutOfMemoryError" \
