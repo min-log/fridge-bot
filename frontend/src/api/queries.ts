@@ -2,7 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { useState } from 'react'
 import { api } from './client'
 import type {
-  AddedFromRecipe, AiUsage, ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MenuResolved, MenuSearchResult, MenuStatus, MonthlySpending, NewItem,
+  AddedFromRecipe, AiUsage, ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MenuResolved, MenuSearchResult, MenuStatus, MonthlySpending, MonthlyStats, NewItem,
   Receipt, ReceiptAccepted,
   ReceiptConfirmed, RecipeDetail, Recommendation, RecipePage, ShoppingItem, ShoppingList, StorageLocation, StoredFromShopping,
 } from './types'
@@ -15,6 +15,7 @@ export const keys = {
   receipt: (id: number) => ['receipt', id] as const,
   spending: (month: string) => ['spending', month] as const,
   aiUsage: (month: string) => ['ai-usage', month] as const,
+  monthlyStats: (months: number) => ['stats', 'monthly', months] as const,
   recipes: (q: string) => ['recipes', q] as const,
   recipe: (id: number) => ['recipe', id] as const,
   savedRecipes: ['recipes-saved'] as const,
@@ -126,6 +127,15 @@ export const useUploadReceipt = () =>
       return api<ReceiptAccepted>('POST', '/api/receipts', form)
     },
   })
+
+/** 최근 months달의 식비·버린 비율 */
+export function useMonthlyStats(months: number) {
+  return useQuery({
+    queryKey: keys.monthlyStats(months),
+    queryFn: () => api<MonthlyStats>('GET', `/api/stats/monthly?months=${months}`),
+    placeholderData: keepPreviousData,
+  })
+}
 
 /** month 예: 2026-12. 우리 가구의 AI 사용량 */
 export function useAiUsage(month: string) {

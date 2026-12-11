@@ -126,6 +126,25 @@ export interface MonthlySpending {
   receipts: { id: number; storeName: string | null; purchasedOn: string; amount: number }[]
 }
 
+/** GET /api/stats/monthly?months=: 오래된 달부터 이번 달까지 (backend MonthlyStats) */
+export interface MonthlyStats {
+  months: {
+    /** 예: 2026-12 */
+    month: string
+    /** 확정한 영수증의 구매일 기준 식비 */
+    spending: number
+    receipts: number
+    /** 먹었어요 건수 */
+    consumed: number
+    /** 버렸어요 건수 */
+    discarded: number
+    /** 그중 유통기한이 지나 버린 건수 */
+    expiredDiscarded: number
+    /** 버림 ÷ (먹음 + 버림), %. 둘 다 없으면 null */
+    discardPercent: number | null
+  }[]
+}
+
 export type AiFeature = 'RECEIPT' | 'CHAT' | 'RECOMMEND' | 'EMBED' | 'MENU' | 'RECIPE_GEN'
 
 /** GET /api/ai-usage?month=: 우리 가구의 한 달 AI 사용량 (backend AiUsage). 비용은 달러, 로컬 모델은 0 */

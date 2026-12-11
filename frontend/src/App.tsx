@@ -18,6 +18,7 @@ import RecipesPage from './pages/RecipesPage'
 import SavedRecipesPage from './pages/SavedRecipesPage'
 import SpendingPage from './pages/SpendingPage'
 import AiUsagePage from './pages/AiUsagePage'
+import StatsPage from './pages/StatsPage'
 
 export default function App() {
   return (
@@ -32,6 +33,7 @@ export default function App() {
         <Route path="receipts/:id" element={<ReceiptPage />} />
         <Route path="spending" element={<SpendingPage />} />
         <Route path="ai-usage" element={<AiUsagePage />} />
+        <Route path="stats" element={<StatsPage />} />
         <Route path="chat" element={<FridgeChatPage />} />
         <Route path="menus" element={<MenuChatPage />} />
         <Route path="menus/:name/recipe" element={<MenuRecipePage />} />

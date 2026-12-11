@@ -764,6 +764,62 @@ describe('식비 통계', () => {
   })
 })
 
+describe('월별 추이', () => {
+  const month = (m: string, extra: Record<string, unknown> = {}) => ({
+    month: m, spending: 0, receipts: 0, consumed: 0, discarded: 0, expiredDiscarded: 0, discardPercent: null, ...extra,
+  })
+
+  it('달마다 식비와 버린 비율을 막대로 보여 주고, 막대를 누르면 그달 숫자, 표로 보기에 모든 숫자가 있다', async () => {
+    const asked: string[] = []
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/stats/monthly', ({ request }) => {
+        const months = Number(new URL(request.url).searchParams.get('months'))
+        asked.push(String(months))
+        const list = [
+          month('2026-11', { spending: 50000, receipts: 3, consumed: 6, discarded: 2, expiredDiscarded: 2, discardPercent: 25 }),
+          month('2026-12', { spending: 12300, receipts: 1, consumed: 3, discarded: 1, expiredDiscarded: 1, discardPercent: 25 }),
+        ]
+        return HttpResponse.json({ months: [...Array.from({ length: months - 2 }, (_, i) => month(`2026-0${i + 1}`)), ...list] })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/stats')
+
+    const spending = await screen.findByRole('region', { name: '식비' })
+    expect(spending).toHaveTextContent('이번 달 12,300원')
+    expect(within(spending).getByRole('button', { name: '12월 12,300원' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(within(spending).getByRole('button', { name: '11월 50,000원' }))
+    expect(spending).toHaveTextContent('11월 50,000원영수증 3장')
+
+    const discard = screen.getByRole('region', { name: '버린 비율' })
+    expect(discard).toHaveTextContent('이번 달 25%')
+    expect(within(discard).getByRole('button', { name: '1월 기록 없음' })).toBeInTheDocument()
+
+    await user.click(screen.getByText('표로 보기'))
+    const rows = screen.getAllByRole('row')
+    expect(rows[rows.length - 1]).toHaveTextContent('2026-1212,300원3125%')
+
+    await user.click(screen.getByRole('button', { name: '12개월' }))
+    expect(await within(screen.getByRole('region', { name: '식비' })).findAllByRole('button')).toHaveLength(12)
+    expect(asked).toEqual(['6', '12'])
+  })
+
+  it('기록이 없으면 막대 대신 안내를 보여 준다', async () => {
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/stats/monthly', () => HttpResponse.json({ months: [month('2026-11'), month('2026-12')] })),
+    )
+    renderApp('/stats')
+
+    expect(await screen.findByText('확정한 영수증이 없어요')).toBeInTheDocument()
+    expect(screen.getByText('먹었어요·버렸어요 기록이 없어요')).toBeInTheDocument()
+  })
+})
+
 describe('AI 사용량', () => {
   const feature = (f: string, calls: number, extra: Record<string, unknown> = {}) => ({
     feature: f, calls, failures: 0, costUsd: 0, inputTokens: 0, outputTokens: 0, avgLatencyMs: calls ? 1000 : null, usedToday: 0, dailyLimit: 20, ...extra,
