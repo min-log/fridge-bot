@@ -764,6 +764,80 @@ describe('식비 통계', () => {
   })
 })
 
+describe('AI 사용량', () => {
+  const feature = (f: string, calls: number, extra: Record<string, unknown> = {}) => ({
+    feature: f, calls, failures: 0, costUsd: 0, inputTokens: 0, outputTokens: 0, avgLatencyMs: calls ? 1000 : null, usedToday: 0, dailyLimit: 20, ...extra,
+  })
+
+  it('설정에서 열면 우리 집 호출 수·비용, 기능별·모델별, 내가 오늘 남은 횟수를 보여 준다', async () => {
+    const months: string[] = []
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/ai-usage', ({ request }) => {
+        const month = new URL(request.url).searchParams.get('month') ?? ''
+        months.push(month)
+        if (months.length > 1) {
+          return HttpResponse.json({ month, calls: 0, failures: 0, costUsd: 0, budgetReached: true, features: [feature('CHAT', 0, { dailyLimit: 50 })], models: [] })
+        }
+        return HttpResponse.json({
+          month,
+          calls: 3,
+          failures: 1,
+          costUsd: 0.0123,
+          budgetReached: false,
+          features: [
+            feature('RECEIPT', 2, { failures: 1, costUsd: 0.0123, avgLatencyMs: 4200, usedToday: 2 }),
+            feature('CHAT', 1, { usedToday: 1, dailyLimit: 50 }),
+            feature('MENU', 0),
+          ],
+          models: [
+            { model: 'claude-haiku', calls: 2, failures: 1, costUsd: 0.0123, avgLatencyMs: 4200 },
+            { model: 'qwen2.5:7b', calls: 1, failures: 0, costUsd: 0, avgLatencyMs: 1000 },
+          ],
+        })
+      }),
+    )
+    const user = userEvent.setup()
+    renderApp('/ai-usage')
+
+    const total = await screen.findByRole('region', { name: '합계' })
+    expect(within(total).getByText('3번')).toBeInTheDocument()
+    expect(total).toHaveTextContent('실패 1번 · 비용 $0.0123')
+    const today = screen.getByRole('region', { name: '오늘 남은 횟수' })
+    expect(within(today).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      '영수증 인식18번 남음2/20',
+      '냉장고 대화49번 남음1/50',
+      '메뉴 찾기20번 남음0/20',
+    ])
+    // 기능별은 쓴 것만
+    const features = screen.getByRole('region', { name: '기능별' })
+    expect(within(features).getAllByRole('listitem')).toHaveLength(2)
+    expect(features).toHaveTextContent('평균 4.2초 · 실패 1번')
+    expect(within(screen.getByRole('region', { name: '모델별' })).getByText('qwen2.5:7b')).toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+    // 지난달은 오늘 남은 횟수와 상한 안내 없이
+    await user.click(screen.getByRole('button', { name: '이전 달' }))
+    expect(await screen.findByText('이 달에는 AI를 쓰지 않았어요.')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '오늘 남은 횟수' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('이번 달 비용 상한에 닿으면 AI 없이 동작한다고 알린다', async () => {
+    server.use(
+      signedIn(),
+      http.get('/api/me', () => HttpResponse.json(me())),
+      http.get('/api/ai-usage', () =>
+        HttpResponse.json({ month: '2026-12', calls: 0, failures: 0, costUsd: 0, budgetReached: true, features: [], models: [] }),
+      ),
+    )
+    renderApp('/ai-usage')
+
+    expect(await screen.findByRole('status')).toHaveTextContent('이번 달 AI 사용 한도에 닿았어요')
+  })
+})
+
 describe('유통기한 알림', () => {
   // 테스트 전용 VAPID 공개키 (백엔드 application-test.yml과 같은 값)
   const PUBLIC_KEY = 'BCOPUszFrYmPchHm7_3kcQMbkvAp240usJZ7dhX0G3-K9jCnrBfAWH2JXZAv8drQjfWt0AzaY5BLtaUfWaYYwN4'

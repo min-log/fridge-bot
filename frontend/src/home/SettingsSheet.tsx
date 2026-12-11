@@ -93,10 +93,16 @@ export default function SettingsSheet({ onClose }: { onClose: () => void }) {
 
         <PushSetting />
 
-        <Link to="/spending" className="flex min-h-[54px] items-center rounded-2xl bg-white px-4 font-semibold">
-          <span className="flex-1">식비 통계</span>
-          <span aria-hidden="true" className="text-[#8a8a85]">›</span>
-        </Link>
+        <nav aria-label="통계" className="overflow-hidden rounded-2xl bg-white">
+          <Link to="/spending" className="flex min-h-[54px] items-center border-b border-[#f0f0ed] px-4 font-semibold">
+            <span className="flex-1">식비 통계</span>
+            <span aria-hidden="true" className="text-[#8a8a85]">›</span>
+          </Link>
+          <Link to="/ai-usage" className="flex min-h-[54px] items-center px-4 font-semibold">
+            <span className="flex-1">AI 사용량</span>
+            <span aria-hidden="true" className="text-[#8a8a85]">›</span>
+          </Link>
+        </nav>
 
         <section className="overflow-hidden rounded-2xl bg-white">
           {['기본 보관 기간', '가구 나가기'].map((label) => (

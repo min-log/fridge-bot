@@ -15,4 +15,18 @@ public interface AiUsageLogRepository extends JpaRepository<AiUsageLog, Long> {
 
 	List<AiUsageLog> findByHouseholdIdOrderByIdAsc(Long householdId);
 
+	/** 가구의 기간 내 기록을 기능·모델별로 묶는다 (AI 사용량 화면) */
+	@Query("""
+			select new com.fridgebot.ai.AiUsageLogRepository$Group(l.feature, l.model, count(l),
+			       sum(case when l.success = true then 0L else 1L end), sum(l.inputTokens), sum(l.outputTokens),
+			       sum(l.costUsd), avg(l.latencyMs))
+			from AiUsageLog l
+			where l.householdId = :householdId and l.createdAt >= :from and l.createdAt < :to
+			group by l.feature, l.model""")
+	List<Group> groupByFeatureAndModel(Long householdId, Instant from, Instant to);
+
+	record Group(AiFeature feature, String model, Long calls, Long failures, Long inputTokens, Long outputTokens,
+			BigDecimal costUsd, Double avgLatencyMs) {
+	}
+
 }

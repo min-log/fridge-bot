@@ -2,7 +2,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { useState } from 'react'
 import { api } from './client'
 import type {
-  AddedFromRecipe, ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MenuResolved, MenuSearchResult, MenuStatus, MonthlySpending, NewItem,
+  AddedFromRecipe, AiUsage, ConfirmItem, DiscardReason, ExpiryEstimate, Household, InventoryItem, ItemCategory, Me, MenuResolved, MenuSearchResult, MenuStatus, MonthlySpending, NewItem,
   Receipt, ReceiptAccepted,
   ReceiptConfirmed, RecipeDetail, Recommendation, RecipePage, ShoppingItem, ShoppingList, StorageLocation, StoredFromShopping,
 } from './types'
@@ -14,6 +14,7 @@ export const keys = {
   allItems: ['items'] as const,
   receipt: (id: number) => ['receipt', id] as const,
   spending: (month: string) => ['spending', month] as const,
+  aiUsage: (month: string) => ['ai-usage', month] as const,
   recipes: (q: string) => ['recipes', q] as const,
   recipe: (id: number) => ['recipe', id] as const,
   savedRecipes: ['recipes-saved'] as const,
@@ -125,6 +126,15 @@ export const useUploadReceipt = () =>
       return api<ReceiptAccepted>('POST', '/api/receipts', form)
     },
   })
+
+/** month 예: 2026-12. 우리 가구의 AI 사용량 */
+export function useAiUsage(month: string) {
+  return useQuery({
+    queryKey: keys.aiUsage(month),
+    queryFn: () => api<AiUsage>('GET', `/api/ai-usage?month=${month}`),
+    placeholderData: keepPreviousData,
+  })
+}
 
 /** month 예: 2026-12. 이전 달로 넘겨도 앞 결과를 보여 주며 불러온다 */
 export function useSpending(month: string) {
