@@ -98,6 +98,10 @@ export default function SettingsSheet({ onClose }: { onClose: () => void }) {
             <span className="flex-1">식비 통계</span>
             <span aria-hidden="true" className="text-[#8a8a85]">›</span>
           </Link>
+          <Link to="/stats" className="flex min-h-[54px] items-center border-b border-[#f0f0ed] px-4 font-semibold">
+            <span className="flex-1">월별 추이</span>
+            <span aria-hidden="true" className="text-[#8a8a85]">›</span>
+          </Link>
           <Link to="/ai-usage" className="flex min-h-[54px] items-center px-4 font-semibold">
             <span className="flex-1">AI 사용량</span>
             <span aria-hidden="true" className="text-[#8a8a85]">›</span>
